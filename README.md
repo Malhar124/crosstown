@@ -1,0 +1,103 @@
+# Crosstown
+
+Crosstown is a chat application. It sends easy questions to a model on your Mac and hard questions to a cloud model.
+It shows the cost and the latency live, and it continues to work when a model fails.
+
+![The cloud connection fails during an answer. The partial text stays, and the local model starts below it.](docs/connection-lost.png)
+
+The pictures use the fake models of `make demo`.
+
+## Start
+
+You need macOS, [uv](https://docs.astral.sh/uv/), Node.js 24, and [Ollama](https://ollama.com). Docker is optional.
+
+```sh
+make setup   # locked dependencies, the local model (2 GB), and a new .env file
+make dev     # then open http://localhost:3000
+```
+
+Put a free [Groq key](https://console.groq.com/keys) in `.env` as `GROQ_API_KEY`. Without a key, the local model
+answers everything. Groq can use your prompts, so do not send private data.
+
+| Command | Result |
+| --- | --- |
+| `make demo` | Two fake models: no key and no Ollama. Has the "Disconnect the cloud" button. |
+| `make start` | All services, with traces, metrics, and alerts in Docker. Grafana: http://localhost:3001 |
+| `make test` / `make lint` | All tests / the linter and type checkers |
+| `make eval` | Get and rate the evaluation answers |
+| `make check` | Release gate. It fails if the router loses more than 5 quality points. |
+
+## How it works
+
+```mermaid
+flowchart TD
+  UI[Chat UI, Next.js] <-->|query in, stream out| G
+  E[Evaluation] <-->|same API| G
+  subgraph G[Gateway, FastAPI]
+    R[1. Router] --> C[2. Recovery] --> M[3. Model client, LiteLLM] --> L[4. Cost ledger, SQLite]
+  end
+  G -->|easy| O[Local model, Ollama]
+  G -->|hard| A[Cloud model, Groq]
+  G -->|traces, metrics| T[Collector, Tempo, Prometheus, Grafana]
+```
+
+**Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, many instructions,
+and long input. A score at or above the threshold goes to the cloud. A manual selection always wins. A chat that is
+too long for the local model goes to the cloud.
+
+**Recovery** (`recovery.py`, `breaker.py`). Each request tries one fallback, one time only.
+
+| Failure | Action |
+| --- | --- |
+| No token in the limit (cloud 5 s, local 60 s) | Cancel the call and start the other model |
+| Error before the first token | Start the other model and show a notice |
+| Error after some tokens | Keep the partial text and start a new answer below it |
+| HTTP 429 | Obey `Retry-After` and use the other model until then |
+| 3 failures in sequence | Stop calls for 30 s, then send one test request |
+| Both models fail | Show an error and a Retry button, and keep the question |
+| The user closes the page or selects Stop | Cancel the model call and save the partial text |
+
+The time limit applies to the first token and to each token after it. A lost network gives no error, so an answer
+would wait forever without the second use.
+
+**Cost.** `input tokens x input price + output tokens x output price`, at list price, although the free tier costs $0.
+The local model costs $0. This does not include electricity. Each request keeps its price version. A stopped answer
+has no token count from the provider, so its count is an estimate.
+
+**Skyline.** Each building is one real request. The height is its total time, from 0 s to 6 s or more. A dashed
+building did not complete. When there is no new request, the city repeats the old ones.
+
+![The Requests page](docs/requests.png)
+
+## Evaluation
+
+The question: how much cost does the router save, and how much quality does it lose?
+
+There are **no published results yet**. The harness and the 150 queries are complete, but the cloud answers and the
+ratings need API keys. The default threshold of 0.4 is a first value, not a tuned one.
+
+1. Add `GROQ_API_KEY` and `GEMINI_API_KEY` to `.env`.
+2. Run `make eval`. Each answer is saved, so a rate limit only stops it: run it again to continue.
+3. Set `THRESHOLD` in `router.py` to the value that `make eval` shows. It uses the 50 tuning queries only.
+4. Run `make eval-final` one time. It uses the other 100 queries. The Tests page shows the result.
+5. Check 20 decisions of the judge in `evals/review.md`.
+
+Of the 100 test queries, code checks 70: mathematics, Python with unit tests, data extraction, and facts. A Gemini
+model rates the 30 open queries two times, with the answers in both orders. Model code runs in a macOS sandbox with
+no network and no file writes. The targets are 40% less cost and a loss of 5 points or less.
+
+## Limits
+
+- One user on one computer. The gateway has no login and listens only on `127.0.0.1`.
+- The router uses keywords. It can be wrong about a short question that is difficult.
+- The local model is `llama3.2:3b`, which fits in 8 GB of RAM. With 16 GB, set `CROSSTOWN_LOCAL_MODEL` to a larger one.
+- With 100 queries, a very small quality difference cannot be proved.
+- LiteLLM is locked to 1.106.12. Version 1.107.0 was
+  [compromised](https://docs.litellm.ai/blog/security-incident-oct-21-2026). Do not install it.
+
+## Telemetry
+
+`make start` sets `OTEL_EXPORTER_OTLP_ENDPOINT`. Then each answer has an "Open the trace" link. Traces have the request
+ID. Metrics do not, because each ID would make a new time series. Neither has the text of a question. The alerts are
+in `ops/alerts.yml`: error rate, slow first token, and daily cost. To test them, run
+`promtool test rules ops/alerts_test.yml`.
