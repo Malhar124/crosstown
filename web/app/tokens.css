@@ -1,0 +1,50 @@
+/* The design system. Use only these values. Rules: web/DESIGN.md. */
+:root {
+  /* Neutral colors: one warm hue. */
+  --bg: #0b0b0a;
+  --surface: #1c1b19;
+  --line: #34332f;
+  --muted: #cbc6b6;
+  --text: #f3efe2;
+  /* Meaning: red is the cloud model, green is the local model, yellow is the router. */
+  --cloud: #ff4a2e;
+  --cloud-text: #ff6a50;
+  --cloud-fill: #e8301c;
+  --local: #4fe07f;
+  --router: #ffc92e;
+  --strike: #cfe6ff;
+
+  --display: var(--font-goldman), sans-serif;
+  --body: var(--font-chakra), sans-serif;
+  --code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-s: 16px;
+  --text-m: 17px;
+  --text-l: 18.5px;
+  --text-xl: 25px;
+  --text-2xl: 31px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-11: 44px;
+  /* The left edge of the page, and the left edge in the chat panel. */
+  --edge: 36px;
+  --inset: 32px;
+
+  --radius-s: 4px;
+  --radius-m: 10px;
+  --radius-l: 26px;
+
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (max-width: 1099px) {
+  :root {
+    --edge: 16px;
+    --inset: 20px;
+    --text-2xl: 25px;
+  }
+}

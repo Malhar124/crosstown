@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { sections } from "./answer.ts";
 import { dollars, type RequestRow } from "./gateway.ts";
-import { buildingHeight, City } from "./skyline.ts";
+import { buildingHeight, City, COLOR } from "./skyline.ts";
 
 const row = (id: string, total_ms: number): RequestRow => ({
   id,
@@ -67,4 +68,12 @@ test("cost text never shows a real cost as zero", () => {
   assert.equal(dollars(0.00024), "$0.00024");
   assert.equal(dollars(0.000001), "< $0.00001");
   assert.equal(dollars(1.5), "$1.50");
+});
+
+test("the canvas colors are the design tokens", () => {
+  const css = readFileSync(new URL("../app/tokens.css", import.meta.url), "utf8");
+  const token = (name: string) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))?.[1];
+  const { api, ...same } = COLOR;
+  assert.equal(api, token("cloud"));
+  for (const [name, value] of Object.entries(same)) assert.equal(value, token(name), name);
 });

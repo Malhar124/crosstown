@@ -6,7 +6,8 @@ const GROUND = 752;
 const STEP = 82;
 const SPEED = 15;
 const RADIUS = 104;
-const COLOR = { bg: "#0b0b0a", api: "#ff4a2e", local: "#4fe07f", router: "#ffc92e", strike: "#cfe6ff" };
+/** A canvas cannot read CSS variables. A test compares these values with tokens.css. */
+export const COLOR = { bg: "#0b0b0a", api: "#ff4a2e", local: "#4fe07f", router: "#ffc92e", strike: "#cfe6ff" };
 
 export type Building = { height: number; target: Target; complete: boolean; seed: number };
 
