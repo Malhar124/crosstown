@@ -31,7 +31,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   const router = useRouter();
   const [requests, setRequests] = useState(savedRequests);
   const [status, setStatus] = useState(savedStatus);
-  const [mode, setMode] = useState<Mode>("auto");
+  const [mode, setMode] = useState<Mode>();
   const [loaded, setLoaded] = useState(false);
   const [failedNow, setFailedNow] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -76,6 +76,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
       // If the answer ended just before this, there is no stream, but it is saved.
       if (!left) setMessages(await get<ChatMessage[]>(`/chats/${id}`));
     };
+    setMode(MODES.find(([value]) => value === localStorage.getItem("mode"))?.[0] ?? "auto");
     load()
       .catch(() => undefined) // The gateway is off. The next question shows the error.
       .finally(() => setLoaded(true));
@@ -116,6 +117,10 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
+  };
+  const selectMode = (value: Mode) => {
+    setMode(value);
+    localStorage.setItem("mode", value);
   };
   // The answer does not stop when the page closes, so tell the gateway to stop it.
   const stopAnswer = () => fetch(`${GATEWAY}/chat/${id}/stop`, { method: "POST" }).catch(stop);
@@ -207,7 +212,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
           <legend className="sr">Model selection</legend>
           {MODES.map(([value, label]) => (
             <label key={value}>
-              <input type="radio" name="mode" checked={mode === value} onChange={() => setMode(value)} />
+              <input type="radio" name="mode" checked={mode === value} onChange={() => selectMode(value)} />
               {label}
             </label>
           ))}
