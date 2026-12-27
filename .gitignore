@@ -1,0 +1,20 @@
+.DS_Store
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+.run/
+
+# Private planning documents
+Build plan AI router*
+Crosstown build plan/

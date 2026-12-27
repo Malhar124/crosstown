@@ -1,0 +1,45 @@
+[project]
+name = "crosstown"
+version = "0.1.0"
+description = "AI router with streaming chat, failure recovery, and a cost ledger"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "anyio",
+  "fastapi",
+  "httpx",
+  # 1.107.0 was compromised on 2026-10-21. Read the release notes before you change this pin.
+  "litellm==1.106.12",
+  "opentelemetry-exporter-otlp-proto-http",
+  "opentelemetry-sdk",
+  "python-dotenv",
+  "uvicorn",
+]
+
+[dependency-groups]
+dev = ["pyright", "pytest", "pytest-asyncio", "ruff"]
+
+[tool.uv]
+package = false
+# Ignore packages younger than one week: a compromised release is usually found in days.
+exclude-newer = "2026-12-20T00:00:00Z"
+
+[tool.pytest.ini_options]
+pythonpath = ["gateway", "evals"]
+testpaths = ["gateway/tests", "evals"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/test_*.py" = ["S101"]
+
+[tool.pyright]
+include = ["gateway", "evals"]
+extraPaths = ["gateway", "evals"]
+venvPath = "."
+venv = ".venv"
