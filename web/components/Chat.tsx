@@ -32,6 +32,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   const [requests, setRequests] = useState(savedRequests);
   const [status, setStatus] = useState(savedStatus);
   const [mode, setMode] = useState<Mode>("auto");
+  const [loaded, setLoaded] = useState(false);
   const [failedNow, setFailedNow] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -59,9 +60,29 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     },
     onFinish: () => void setTimeout(refresh, 300),
   });
-  const { messages, sendMessage, regenerate, stop, error } = chat;
+  const { messages, setMessages, sendMessage, regenerate, resumeStream, stop, error } = chat;
   const busy = chat.status === "submitted" || chat.status === "streaming";
   const lost = failedNow || !status.connected || !status.available.api;
+
+  // The browser can show an old copy of this page after Back, and an answer can still run after a reload.
+  useEffect(() => {
+    let left = false;
+    const load = async () => {
+      const newest = await get<ChatMessage[]>(`/chats/${id}`);
+      if (left) return;
+      setMessages(newest);
+      if (newest.at(-1)?.role !== "user") return;
+      await resumeStream();
+      // If the answer ended just before this, there is no stream, but it is saved.
+      if (!left) setMessages(await get<ChatMessage[]>(`/chats/${id}`));
+    };
+    load()
+      .catch(() => undefined) // The gateway is off. The next question shows the error.
+      .finally(() => setLoaded(true));
+    return () => {
+      left = true;
+    };
+  }, [id, setMessages, resumeStream]);
 
   // While the disc is dark, ask when the cloud model is available again.
   useEffect(() => {
@@ -79,11 +100,11 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   const target = answer?.sections.at(-1)?.route?.target;
   const usage = answer?.usage;
   const score = usage?.score ?? answer?.sections.find((s) => s.route)?.route?.score;
-  const failed = !busy && (error || usage?.outcome === "failed" || last?.role === "user");
+  const failed = loaded && !busy && (error || usage?.outcome === "failed" || last?.role === "user");
 
   const ask = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !loaded) return;
     const form = event.currentTarget;
     const text = String(new FormData(form).get("question")).trim();
     if (!text) return;
@@ -96,6 +117,8 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   };
+  // The answer does not stop when the page closes, so tell the gateway to stop it.
+  const stopAnswer = () => fetch(`${GATEWAY}/chat/${id}/stop`, { method: "POST" }).catch(stop);
   const setCloud = async (connected: boolean) => {
     await fetch(`${GATEWAY}/dev/cloud`, {
       method: "POST",
@@ -140,7 +163,6 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
                   key={message.id}
                   message={message}
                   busy={busy && message === last}
-                  lost={error !== undefined && message === last}
                   traces={status.traces}
                 />
               );
@@ -203,7 +225,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
             onKeyDown={sendOnEnter}
           />
           {busy ? (
-            <button type="button" className="stop" onClick={() => void stop()}>
+            <button type="button" className="stop" onClick={() => void stopAnswer()}>
               Stop
             </button>
           ) : (

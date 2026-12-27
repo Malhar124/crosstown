@@ -55,7 +55,8 @@ too long for the local model goes to the cloud.
 | HTTP 429 | Obey `Retry-After` and use the other model until then |
 | 3 failures in sequence | Stop calls for 30 s, then send one test request |
 | Both models fail | Show an error and a Retry button, and keep the question |
-| The user closes the page or selects Stop | Cancel the model call and save the partial text |
+| The user leaves or reloads the page | Continue the answer. The page shows it again from the start |
+| The user selects Stop, or asks again in the same chat | Cancel the model call and save the partial text |
 
 The time limit applies to the first token and to each token after it. A lost network gives no error, so an answer
 would wait forever without the second use.

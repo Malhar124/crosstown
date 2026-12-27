@@ -12,14 +12,13 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Response
 from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
-from starlette.types import Send
 
 from . import config as settings
 from .breaker import Breaker
@@ -60,17 +59,43 @@ class CloudSwitch(BaseModel):
     connected: bool
 
 
-class EventStream(StreamingResponse):
-    """Closes the generator immediately on a disconnect, so the model call stops and the text is saved."""
+class Live:
+    """One running answer. It continues without a reader, and each reader gets all events from the start."""
 
     def __init__(self, events: AsyncGenerator[str]):
-        self.events = events
-        headers = {"x-vercel-ai-ui-message-stream": "v1", "cache-control": "no-cache"}
-        super().__init__(events, media_type="text/event-stream", headers=headers)
+        self.events: list[str] = []
+        self.changed = asyncio.Event()
+        self.task = asyncio.create_task(self._collect(events))
+        self.task.add_done_callback(lambda _: self._wake())
 
-    async def stream_response(self, send: Send) -> None:
-        async with aclosing(self.events):
-            await super().stream_response(send)
+    async def _collect(self, events: AsyncGenerator[str]) -> None:
+        async for event in events:
+            self.events.append(event)
+            self._wake()
+
+    def _wake(self) -> None:
+        self.changed.set()
+        self.changed = asyncio.Event()
+
+    async def read(self) -> AsyncGenerator[str]:
+        sent = 0
+        while True:
+            while sent < len(self.events):
+                sent += 1
+                yield self.events[sent - 1]
+            if self.task.done():
+                self.task.result()  # an error must break the stream, not end it silently
+                return
+            await self.changed.wait()
+
+    async def stop(self) -> None:
+        self.task.cancel()
+        await asyncio.wait([self.task])
+
+
+def event_stream(live: Live) -> StreamingResponse:
+    headers = {"x-vercel-ai-ui-message-stream": "v1", "cache-control": "no-cache"}
+    return StreamingResponse(live.read(), media_type="text/event-stream", headers=headers)
 
 
 def sse(part: dict[str, Any]) -> str:
@@ -137,6 +162,8 @@ def create_app(
         log.warning("No list price for %s. Its cost shows as 0. Add it in store.py.", api.name)
     prices: dict[Target, Price | None] = {"local": None, "api": api_price}
 
+    running: dict[str, Live] = {}
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         warm = None
@@ -145,6 +172,8 @@ def create_app(
         yield
         if warm:
             warm.cancel()
+        for live in list(running.values()):
+            await live.stop()
         telemetry.close()
         store.close()
 
@@ -293,6 +322,8 @@ def create_app(
                                     "text": f"The {NAMES[attempt.target]} {attempt.error}." + too_long,
                                 },
                             )
+        except asyncio.CancelledError:
+            pass  # a stop: save the partial text below, and send the usage to the readers
         finally:
             if call_span:
                 call_span.set_attribute("crosstown.outcome", "stopped")
@@ -317,8 +348,11 @@ def create_app(
     async def chat(body: ChatRequest) -> StreamingResponse:
         if not body.message.text:
             raise HTTPException(422, "The question is empty.")
+        while live := running.get(body.id):
+            await live.stop()
         store.save_question(body.id, body.message.id, body.message.text)
-        messages = history(store.messages(body.id))
+        saved = store.messages(body.id)
+        messages = history(saved)
         decision = route(
             messages[-1]["content"],
             mode=body.mode,
@@ -326,7 +360,20 @@ def create_app(
             local_limit=local_limit,
             threshold=config.threshold,
         )
-        return EventStream(answer(body, decision, messages))
+        live = running[body.id] = Live(answer(body, decision, messages))
+        live.task.add_done_callback(lambda _: running.pop(body.id))
+        return event_stream(live)
+
+    @app.get("/chat/{chat_id}/stream")
+    async def resume_chat(chat_id: ChatId) -> Response:
+        """The running answer from its start. 204 if no answer runs."""
+        live = running.get(chat_id)
+        return event_stream(live) if live else Response(status_code=204)
+
+    @app.post("/chat/{chat_id}/stop", status_code=204)
+    async def stop_chat(chat_id: ChatId) -> None:
+        if live := running.get(chat_id):
+            await live.stop()
 
     @app.get("/chats/latest")
     async def latest_chat() -> dict[str, str | None]:

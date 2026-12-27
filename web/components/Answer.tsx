@@ -2,13 +2,11 @@ import Markdown from "react-markdown";
 import { sections } from "@/lib/answer";
 import { type ChatMessage, NAME, shortModel, traceUrl } from "@/lib/gateway";
 
-type Props = { message: ChatMessage; busy: boolean; lost: boolean; traces: boolean };
+type Props = { message: ChatMessage; busy: boolean; traces: boolean };
 
 /** Shows each model call of one answer. A cut answer stays, and the next model starts below it. */
-export function Answer({ message, busy, lost, traces }: Props) {
+export function Answer({ message, busy, traces }: Props) {
   const { sections: list, usage } = sections(message.parts);
-  // A stopped stream has no usage part until the page loads again.
-  const stopped = usage ? usage.outcome === "stopped" : !busy && !lost;
   return (
     <>
       {list.map(({ route, text, notice }, i) => {
@@ -39,7 +37,7 @@ export function Answer({ message, busy, lost, traces }: Props) {
               <p className="reason">
                 {route.reason}
                 {usage?.cut && " The answer reached its length limit."}
-                {stopped && " You stopped the answer."}
+                {usage?.outcome === "stopped" && " The answer was stopped."}
                 {traces && usage && (
                   <>
                     {" "}

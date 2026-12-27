@@ -175,25 +175,87 @@ def wait_for(condition, seconds):
         time.sleep(0.01)
 
 
-def test_closed_page_stops_the_model_and_saves_the_partial_text(tmp_path):
-    """Uses a real server: a test client does not send a disconnect."""
+@pytest.fixture
+def slow(tmp_path):
+    """A real server with a slow cloud model: a test client does not send a disconnect."""
     api = FakeModel("fake-cloud", text="word " * 500, token_delay=0.01)
     app = create_app(Config(db=str(tmp_path / "test.db")), {"api": api, "local": FakeModel("fake-local")})
     server = uvicorn.Server(uvicorn.Config(app, port=0, log_level="error"))
     thread = threading.Thread(target=server.run)
     thread.start()
+
+    def close():
+        server.should_exit = True
+        thread.join(5)
+
     try:
         wait_for(lambda: server.started, 5)
         port = server.servers[0].sockets[0].getsockname()[1]
         with httpx.Client(base_url=f"http://127.0.0.1:{port}") as client:
-            with client.stream("POST", "/chat", json=question(mode="api")) as response:
-                next(line for line in response.iter_lines() if "text-delta" in line)
-            wait_for(lambda: api.closed, 1)
-            messages = client.get("/chats/c1").json()
-            requests = client.get("/requests").json()["requests"]
+            yield client, api, close
     finally:
-        server.should_exit = True
-        thread.join(5)
-    assert messages[1]["parts"][1]["text"].startswith("word")
-    assert messages[1]["parts"][-1]["data"]["outcome"] == "stopped"
-    assert requests[0]["output_tokens"] > 0
+        close()
+
+
+def start_and_leave(client, **kwargs):
+    with client.stream("POST", "/chat", json=question(mode="api", **kwargs)) as response:
+        next(line for line in response.iter_lines() if "text-delta" in line)
+
+
+def test_answer_continues_when_the_page_closes_and_can_be_read_again(slow):
+    client, api, _ = slow
+    start_and_leave(client)
+    time.sleep(0.2)
+    assert api.closed == 0
+    with client.stream("GET", "/chat/c1/stream") as response:
+        assert response.headers["x-vercel-ai-ui-message-stream"] == "v1"
+        lines = (line for line in response.iter_lines() if line)
+        assert '"start"' in next(lines)
+        assert '"data-route"' in next(lines)
+    assert api.closed == 0
+
+
+def test_stop_saves_the_partial_text_and_ends_the_stream(slow):
+    client, api, _ = slow
+    start_and_leave(client)
+    with client.stream("GET", "/chat/c1/stream") as response:
+        lines = response.iter_lines()
+        next(lines)
+        assert client.post("/chat/c1/stop").status_code == 204
+        rest = [line for line in lines if line]
+    assert '"outcome": "stopped"' in rest[-3]
+    assert rest[-1] == "data: [DONE]"
+    assert api.closed == 1
+    parts = client.get("/chats/c1").json()[1]["parts"]
+    assert parts[1]["text"].startswith("word")
+    assert parts[-1]["data"]["outcome"] == "stopped"
+    assert client.get("/requests").json()["requests"][0]["output_tokens"] > 0
+    assert client.get("/chat/c1/stream").status_code == 204
+
+
+def test_new_question_stops_the_running_answer_and_keeps_the_order(slow):
+    client, api, _ = slow
+    start_and_leave(client)
+    start_and_leave(client, message="m2")
+    assert api.closed == 1
+    client.post("/chat/c1/stop")
+    assert [m["role"] for m in client.get("/chats/c1").json()] == ["user", "assistant"] * 2
+
+
+def test_gateway_that_closes_saves_the_running_answer(slow, tmp_path):
+    client, _, close = slow
+    start_and_leave(client)
+    close()
+    rows = sqlite3.connect(tmp_path / "test.db").execute("SELECT outcome FROM requests").fetchall()
+    assert rows == [("stopped",)]
+
+
+def test_error_in_the_gateway_breaks_the_stream(make, monkeypatch):
+    """A silent end would look like a complete answer."""
+
+    def fail(*_):
+        raise sqlite3.OperationalError
+
+    monkeypatch.setattr("crosstown.app.Store.save_answer", fail)
+    with pytest.raises(sqlite3.OperationalError):
+        ask(make())
