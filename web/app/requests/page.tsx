@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { BigNumber } from "@/components/BigNumber";
@@ -13,6 +14,11 @@ function model({ outcome, selected, answered }: RequestRow): [string, string] {
   if (answered === selected) return answered === "api" ? ["Cloud", "cloud"] : ["Local", "local"];
   return [answered === "local" ? "Cloud, then local" : "Local, then cloud", "router"];
 }
+
+export const metadata: Metadata = {
+  title: "Requests",
+  description: "The model, time, and cost of each request.",
+};
 
 export default async function RequestsPage() {
   await connection();

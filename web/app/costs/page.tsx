@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { BigNumber } from "@/components/BigNumber";
 import { Header } from "@/components/Header";
@@ -5,6 +6,11 @@ import { type Costs, dollars, get, shortModel } from "@/lib/gateway";
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const million = (usd: number) => `$${(usd * 1e6).toFixed(2)}`;
+
+export const metadata: Metadata = {
+  title: "Costs",
+  description: "The cost of each day, and the saving against the cloud model only.",
+};
 
 export default async function CostsPage() {
   await connection();

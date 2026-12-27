@@ -1,6 +1,12 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/Chat";
 import { type ChatMessage, get, type RequestRow, type Status } from "@/lib/gateway";
+
+export const metadata: Metadata = {
+  title: "Chat",
+  description: "Ask a question. The router selects the local model or the cloud model.",
+};
 
 export default async function ChatPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

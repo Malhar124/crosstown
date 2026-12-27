@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Header } from "@/components/Header";
 import { dollars, get, seconds, shortModel } from "@/lib/gateway";
@@ -73,6 +74,11 @@ function Chart({ results }: { results: Results }) {
     </svg>
   );
 }
+
+export const metadata: Metadata = {
+  title: "Tests",
+  description: "Quality and cost of the router, compared with each model alone.",
+};
 
 export default async function TestsPage() {
   await connection();

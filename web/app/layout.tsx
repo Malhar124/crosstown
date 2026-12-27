@@ -7,8 +7,12 @@ const goldman = Goldman({ weight: ["400", "700"], subsets: ["latin"], variable: 
 const chakra = Chakra_Petch({ weight: ["500", "600", "700"], subsets: ["latin"], variable: "--font-chakra" });
 
 export const metadata: Metadata = {
-  title: "Crosstown",
-  description: "Chat that sends each question to a local model or a cloud model",
+  // The app runs only on this computer, so this is also the address of the preview image.
+  metadataBase: new URL("http://localhost:3000"),
+  title: { default: "Crosstown", template: "%s | Crosstown" },
+  description: "Chat that sends easy questions to a local model and hard questions to a cloud model.",
+  openGraph: { siteName: "Crosstown", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 export const viewport: Viewport = { themeColor: "#0b0b0a" };
 
