@@ -28,10 +28,21 @@ def has_text(text: str, options: list[str]) -> bool:
     return any(re.search(rf"(?<!\w){re.escape(o)}(?!\w)", answer, re.IGNORECASE) for o in options)
 
 
+def fold(value: Any) -> Any:
+    """Ignore upper and lower case in the text values: "Desk Lamp" is the same product as "desk lamp"."""
+    if isinstance(value, str):
+        return value.casefold()
+    if isinstance(value, list):
+        return [fold(item) for item in value]
+    if isinstance(value, dict):
+        return {key: fold(item) for key, item in value.items()}
+    return value
+
+
 def is_json(text: str, value: Any) -> bool:
     start, end = text.find("{"), text.rfind("}")
     try:
-        return json.loads(text[start : end + 1]) == value
+        return fold(json.loads(text[start : end + 1])) == fold(value)
     except ValueError:
         return False
 

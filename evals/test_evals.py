@@ -16,6 +16,7 @@ from scoring import passes_tests, score
         ({"type": "text", "any": ["Au"]}, "Answer: Au", "Answer: Australia"),
         ({"type": "json", "value": {"a": 1}}, '```json\n{"a": 1}\n```', '{"a": 2}'),
         ({"type": "json", "value": {"a": 1}}, '{"a": 1}', "no JSON"),
+        ({"type": "json", "value": {"a": ["desk lamp"]}}, '{"a": ["Desk Lamp"]}', '{"A": ["desk lamp"]}'),
     ],
 )
 def test_answers_are_checked(check, good, bad):
