@@ -1,0 +1,148 @@
+"""SQLite storage for chats, requests, and prices. The calls are short, so they run on the event loop."""
+
+import json
+import sqlite3
+import time
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from .recovery import Attempt
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS messages (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  id TEXT NOT NULL, chat_id TEXT NOT NULL, role TEXT NOT NULL,
+  parts TEXT NOT NULL, created_at REAL NOT NULL,
+  UNIQUE (chat_id, id)
+);
+CREATE TABLE IF NOT EXISTS prices (
+  model TEXT NOT NULL, version TEXT NOT NULL,
+  input_usd REAL NOT NULL, output_usd REAL NOT NULL,
+  PRIMARY KEY (model, version)
+);
+CREATE TABLE IF NOT EXISTS requests (
+  id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, message_id TEXT NOT NULL, created_at REAL NOT NULL,
+  query TEXT NOT NULL, mode TEXT NOT NULL, score REAL NOT NULL, reason TEXT NOT NULL,
+  selected TEXT NOT NULL, answered TEXT, outcome TEXT NOT NULL,
+  first_token_ms INTEGER, total_ms INTEGER NOT NULL,
+  input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL,
+  cost_usd REAL NOT NULL, price_version TEXT NOT NULL, trace_id TEXT NOT NULL,
+  attempts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS requests_created ON requests (created_at);
+"""
+
+# List prices in USD for one token. Add a new version when a price changes: old requests keep theirs.
+PRICE_VERSION = "2026-12-20"
+PRICES = {
+    "groq/openai/gpt-oss-120b": (0.15e-6, 0.60e-6),
+    "gemini/gemini-3.5-flash-lite": (0.30e-6, 2.50e-6),
+    "fake-cloud": (0.15e-6, 0.60e-6),
+}
+
+
+@dataclass(frozen=True)
+class Price:
+    version: str
+    input_usd: float
+    output_usd: float
+
+    def cost(self, input_tokens: int, output_tokens: int) -> float:
+        return round(input_tokens * self.input_usd + output_tokens * self.output_usd, 10)
+
+
+class Store:
+    def __init__(self, path: str):
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode = WAL")
+        self.db.executescript(SCHEMA)
+        with self.db:
+            self.db.executemany(
+                "INSERT OR IGNORE INTO prices VALUES (?, ?, ?, ?)",
+                [(model, PRICE_VERSION, *usd) for model, usd in PRICES.items()],
+            )
+
+    def close(self) -> None:
+        self.db.close()
+
+    def price(self, model: str) -> Price | None:
+        row = self.db.execute(
+            "SELECT version, input_usd, output_usd FROM prices WHERE model = ? ORDER BY version DESC LIMIT 1",
+            (model,),
+        ).fetchone()
+        return Price(**row) if row else None
+
+    def latest_chat(self) -> str | None:
+        row = self.db.execute("SELECT chat_id FROM messages ORDER BY seq DESC LIMIT 1").fetchone()
+        return row["chat_id"] if row else None
+
+    def messages(self, chat_id: str) -> list[dict[str, Any]]:
+        rows = self.db.execute(
+            "SELECT id, role, parts FROM messages WHERE chat_id = ? ORDER BY seq", (chat_id,)
+        )
+        return [{"id": r["id"], "role": r["role"], "parts": json.loads(r["parts"])} for r in rows]
+
+    def save_question(self, chat_id: str, message_id: str, text: str) -> None:
+        """A message ID that exists is a retry: remove the answers after it, and keep the question."""
+        with self.db:
+            row = self.db.execute(
+                "SELECT seq FROM messages WHERE chat_id = ? AND id = ? AND role = 'user'",
+                (chat_id, message_id),
+            ).fetchone()
+            if row:
+                self.db.execute("DELETE FROM messages WHERE chat_id = ? AND seq > ?", (chat_id, row["seq"]))
+            else:
+                self._add(chat_id, message_id, "user", [{"type": "text", "text": text}])
+
+    def _add(self, chat_id: str, message_id: str, role: str, parts: list[dict[str, Any]]) -> None:
+        self.db.execute(
+            "INSERT INTO messages (id, chat_id, role, parts, created_at) VALUES (?, ?, ?, ?, ?)",
+            (message_id, chat_id, role, json.dumps(parts), time.time()),
+        )
+
+    def save_answer(
+        self, request: dict[str, Any], attempts: list[Attempt], parts: list[dict[str, Any]]
+    ) -> None:
+        """Save the answer and its ledger row together, so that they cannot disagree."""
+        timings = [{k: v for k, v in asdict(a).items() if k != "text"} for a in attempts]
+        row = {**request, "attempts": json.dumps(timings)}
+        columns = ", ".join(row)
+        marks = ", ".join(f":{name}" for name in row)
+        with self.db:
+            self._add(request["chat_id"], request["message_id"], "assistant", parts)
+            # The column names are constants in app.py. The values are parameters.
+            self.db.execute(f"INSERT INTO requests ({columns}) VALUES ({marks})", row)  # noqa: S608
+
+    def requests(self, limit: int) -> list[dict[str, Any]]:
+        rows = self.db.execute("SELECT * FROM requests ORDER BY created_at DESC LIMIT ?", (limit,))
+        return [{**dict(r), "attempts": json.loads(r["attempts"])} for r in rows]
+
+    def month(self) -> dict[str, Any]:
+        row = self.db.execute(
+            """SELECT count(*) AS total,
+              count(*) FILTER (WHERE outcome = 'ok' AND selected = answered AND answered = 'local') AS local,
+              count(*) FILTER (WHERE outcome = 'ok' AND selected = answered AND answered = 'api') AS api,
+              count(*) FILTER (WHERE outcome = 'ok' AND selected = 'api' AND answered = 'local') AS api_local,
+              count(*) FILTER (WHERE outcome = 'ok' AND selected = 'local' AND answered = 'api') AS local_api,
+              count(*) FILTER (WHERE outcome != 'ok') AS unfinished,
+              coalesce(sum(cost_usd), 0) AS cost_usd
+            FROM requests WHERE strftime('%Y-%m', created_at, 'unixepoch', 'localtime')
+              = strftime('%Y-%m', 'now', 'localtime')"""
+        ).fetchone()
+        return dict(row)
+
+    def costs(self, api_price: Price | None) -> list[dict[str, Any]]:
+        """Cost for each of the last 30 days, and an estimate if the API answered every request."""
+        rows = self.db.execute(
+            """SELECT date(created_at, 'unixepoch', 'localtime') AS day, count(*) AS requests,
+              sum(cost_usd) AS cost_usd,
+              sum(CASE WHEN answered = 'local'
+                  THEN input_tokens * :input + output_tokens * :output ELSE cost_usd END) AS api_only_usd
+            FROM requests WHERE created_at > unixepoch('now', '-30 days') GROUP BY day ORDER BY day""",
+            {
+                "input": api_price.input_usd if api_price else 0,
+                "output": api_price.output_usd if api_price else 0,
+            },
+        )
+        return [dict(r) for r in rows]
