@@ -26,6 +26,7 @@ demo: ## Start with two fake models: no key and no Ollama
 
 .PHONY: run
 run:
+	@! lsof -nP -iTCP:3000 -iTCP:8000 -sTCP:LISTEN || { echo "Port 3000 or 8000 is in use. Stop that program first."; exit 1; }
 	cd web && npm run build
 	@echo "Open http://localhost:3000"
 	@trap 'kill 0' EXIT; $(PY) python -m crosstown.app & (cd web && npm start) & wait
