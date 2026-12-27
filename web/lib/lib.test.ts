@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { sections } from "./answer.ts";
+import { dollars, type RequestRow } from "./gateway.ts";
+import { buildingHeight, City } from "./skyline.ts";
+
+const row = (id: string, total_ms: number): RequestRow => ({
+  id,
+  total_ms,
+  chat_id: "c",
+  created_at: 0,
+  query: "q",
+  selected: "api",
+  answered: "local",
+  outcome: "ok",
+  cost_usd: 0,
+  attempts: [],
+});
+
+test("building height is 70 at 0 s and 340 at 6 s or more", () => {
+  assert.equal(buildingHeight(0), 70);
+  assert.equal(buildingHeight(6000), 340);
+  assert.equal(buildingHeight(60_000), 340);
+});
+
+test("the newest request is at the right side, and a new one comes in next", () => {
+  const city = new City();
+  city.update([row("new", 6000), row("old", 0)]);
+  assert.equal(city.at(9, 0, 9)?.height, 340);
+  assert.equal(city.at(8, 0, 9)?.height, 70);
+  assert.equal(city.at(7, 0, 9), undefined);
+  city.update([row("newest", 3000), row("new", 6000), row("old", 0)]);
+  assert.equal(city.at(10, 1, 10)?.height, 205);
+  assert.equal(city.at(11, 2, 11)?.height, 70); // no new request: the city repeats
+});
+
+test("a city with no requests is empty", () => {
+  assert.equal(new City().at(0, 0, 9), undefined);
+});
+
+test("an interrupted answer has two sections", () => {
+  const route = (target: "api" | "local") => ({ target, model: "m", score: 0.7, reason: "r" });
+  const notice = { target: "api" as const, kind: "interrupted" as const, tokens: 2, text: "lost" };
+  const result = sections([
+    { type: "data-route", data: route("api") },
+    { type: "text", text: "one two" },
+    { type: "data-notice", data: notice },
+    { type: "data-route", data: route("local") },
+    { type: "text", text: "three" },
+  ]);
+  assert.deepEqual(
+    result.sections.map((s) => [s.route?.target, s.text, s.notice?.kind]),
+    [
+      ["api", "one two", "interrupted"],
+      ["local", "three", undefined],
+    ],
+  );
+});
+
+test("a skipped model gives a notice without a route", () => {
+  const notice = { target: "api" as const, kind: "skipped" as const, tokens: 0, text: "pause" };
+  assert.deepEqual(sections([{ type: "data-notice", data: notice }]).sections, [{ text: "", notice }]);
+});
+
+test("cost text never shows a real cost as zero", () => {
+  assert.equal(dollars(0), "Free");
+  assert.equal(dollars(0.00024), "$0.00024");
+  assert.equal(dollars(0.000001), "< $0.00001");
+  assert.equal(dollars(1.5), "$1.50");
+});
