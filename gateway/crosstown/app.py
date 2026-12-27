@@ -112,6 +112,14 @@ def history(messages: list[dict[str, Any]]) -> Messages:
     return result
 
 
+def used_api(messages: list[dict[str, Any]]) -> bool:
+    """True if the last answer used the API model, or tried to. The last message is the new question."""
+    parts = messages[-2]["parts"] if len(messages) > 1 else []
+    return any(
+        part["type"] in ("data-route", "data-notice") and part["data"]["target"] == "api" for part in parts
+    )
+
+
 def make_model(name: str, target: Target, config: settings.Config) -> Model:
     if name == "fake":
         fake_name = "fake-cloud" if target == "api" else "fake-local"
@@ -359,6 +367,7 @@ def create_app(
             prompt_tokens=prompt_size(messages),
             local_limit=local_limit,
             threshold=config.threshold,
+            after_api=used_api(saved),
         )
         live = running[body.id] = Live(answer(body, decision, messages))
         live.task.add_done_callback(lambda _: running.pop(body.id))

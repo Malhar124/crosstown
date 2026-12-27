@@ -60,3 +60,22 @@ def test_score_at_the_threshold_uses_api():
     score = route(HARD).score
     assert route(HARD, threshold=score).target == "api"
     assert route(HARD, threshold=score + 0.01).target == "local"
+
+
+@pytest.mark.parametrize(
+    "query", ["make it faster", "Why?", "Now add comments", "Explain step 2", "continue"]
+)
+def test_follow_up_to_a_cloud_answer_uses_api(query):
+    assert route(query).target == "local"
+    result = route(query, after_api=True)
+    assert result.target == "api"
+    assert result.reason == "Follow-up to an answer from the cloud model."
+
+
+@pytest.mark.parametrize("query", [EASY, "Who wrote Hamlet?", "Name three rivers in Asia."])
+def test_new_subject_after_a_cloud_answer_uses_local_model(query):
+    assert route(query, after_api=True).target == "local"
+
+
+def test_manual_local_wins_over_a_follow_up():
+    assert route("make it faster", mode="local", after_api=True).target == "local"

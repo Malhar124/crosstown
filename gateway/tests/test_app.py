@@ -259,3 +259,23 @@ def test_error_in_the_gateway_breaks_the_stream(make, monkeypatch):
     monkeypatch.setattr("crosstown.app.Store.save_answer", fail)
     with pytest.raises(sqlite3.OperationalError):
         ask(make())
+
+
+def test_follow_up_to_a_cloud_answer_uses_the_cloud(make):
+    client = make()
+    ask(client, text="Hello", mode="api")
+    _, parts = ask(client, text="Make it faster", message="m2")
+    assert data(parts, "route")[0]["target"] == "api"
+    _, parts = ask(client, text="And shorter", message="m3")
+    assert data(parts, "route")[0]["target"] == "api"
+    _, parts = ask(client, text="What is the capital of France?", message="m4")
+    assert data(parts, "route")[0]["target"] == "local"
+    _, parts = ask(client, text="Make it shorter", message="m5")
+    assert data(parts, "route")[0]["target"] == "local"
+
+
+def test_follow_up_still_tries_the_cloud_after_a_fallback(make):
+    client = make(api=FakeModel(error=ConnectionError()))
+    ask(client, mode="api")
+    _, parts = ask(client, text="Make it faster", message="m2")
+    assert data(parts, "route")[0]["target"] == "api"

@@ -24,6 +24,13 @@ MATH = re.compile(
 )
 LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+", re.MULTILINE)
 CLAUSE = re.compile(r"[.;?!]\s+|\b(?:and then|then|also|finally)\b", re.IGNORECASE)
+# shortcut: words only. It misses a follow-up that has none of them: "Try with the cloud model" corrects that.
+FOLLOW_UP = re.compile(
+    r"\b(?:it|its|this|that|these|those|them|they|same|again|instead|above|previous|more)\b|"
+    r"^\W*(?:and|but|or|so|now|then|also|why|what about|what if|continue|go on|explain|add|use|change|fix|"
+    r"remove|rename|rewrite|shorten|yes|no)\b",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -64,8 +71,12 @@ def route(
     prompt_tokens: int | None = None,
     local_limit: int = 3072,
     threshold: float = THRESHOLD,
+    after_api: bool = False,
 ) -> Route:
-    """`prompt_tokens` includes the chat history. Without it, only the query is measured."""
+    """`prompt_tokens` includes the chat history. Without it, only the query is measured.
+
+    `after_api`: the last answer in the chat used the API model, or tried to.
+    """
     score, reasons = score_query(query)
     too_long = (estimate_tokens(query) if prompt_tokens is None else prompt_tokens) > local_limit
     if mode == "local":
@@ -78,4 +89,6 @@ def route(
     signs = ", ".join(reasons) or "no difficult parts"
     if score >= threshold:
         return Route("api", score, f"Hard question: {signs}.")
+    if after_api and FOLLOW_UP.search(query):
+        return Route("api", score, "Follow-up to an answer from the cloud model.")
     return Route("local", score, f"Easy question: {signs}.")
