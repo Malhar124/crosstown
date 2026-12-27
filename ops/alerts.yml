@@ -1,0 +1,25 @@
+groups:
+  - name: crosstown
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(crosstown_requests_total{outcome="failed"}[10m]))
+            / sum(rate(crosstown_requests_total[10m])) > 0.05
+        for: 2m
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the requests got no answer"
+          action: Look at the notices on the Requests page. Check the API key, the network, and Ollama.
+      - alert: SlowFirstToken
+        expr: |
+          histogram_quantile(0.95, sum by (le, target) (rate(crosstown_first_token_seconds_bucket[10m])))
+            > on (target) group_left () (label_replace(vector(3), "target", "api", "", "")
+              or label_replace(vector(20), "target", "local", "", ""))
+        for: 2m
+        annotations:
+          summary: "p95 of the first token is {{ $value | humanizeDuration }} for {{ $labels.target }}"
+          action: For local, close other programs or use a smaller model. For api, look at the provider status.
+      - alert: HighDailyCost
+        expr: sum(increase(crosstown_cost_usd_total[1d])) > 1
+        annotations:
+          summary: "The cost of the last 24 hours is {{ $value | printf \"%.2f\" }} USD at list price"
+          action: Look at the Costs page. Increase CROSSTOWN_THRESHOLD to use the local model more.

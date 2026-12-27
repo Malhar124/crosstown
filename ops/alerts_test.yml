@@ -1,0 +1,16 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - {series: 'crosstown_requests_total{outcome="failed"}', values: '0+1x30'}
+      - {series: 'crosstown_requests_total{outcome="ok"}', values: '0+4x30'}
+      - {series: 'crosstown_cost_usd_total', values: '0+0.1x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="api",le="3"}', values: '0+0x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="api",le="5"}', values: '0+5x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="api",le="+Inf"}', values: '0+5x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="local",le="3"}', values: '0+0x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="local",le="5"}', values: '0+5x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="local",le="+Inf"}', values: '0+5x30'}
+    promql_expr_test:
+      - {expr: 'count by (alertname) (ALERTS{alertstate="firing"})', eval_time: 25m, exp_samples: [{labels: '{alertname="HighErrorRate"}', value: 1}, {labels: '{alertname="SlowFirstToken"}', value: 1}, {labels: '{alertname="HighDailyCost"}', value: 1}]}
