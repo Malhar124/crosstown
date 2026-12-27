@@ -9,7 +9,7 @@ export type Mode = "auto" | Target;
 export type RouteData = { target: Target; model: string; score: number; reason: string };
 export type NoticeData = {
   target: Target;
-  kind: "failed" | "skipped" | "interrupted" | "stopped";
+  kind: "failed" | "skipped" | "interrupted";
   tokens: number;
   text: string;
 };
@@ -28,7 +28,7 @@ export type ChatMessage = UIMessage<unknown, { route: RouteData; notice: NoticeD
 
 export type Attempt = {
   target: Target;
-  outcome: "ok" | NoticeData["kind"];
+  outcome: "ok" | "stopped" | NoticeData["kind"];
   start_ms: number;
   first_token_ms: number | null;
   end_ms: number;

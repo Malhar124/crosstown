@@ -135,7 +135,15 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
           )}
           {messages.map((message) => {
             if (message.role === "assistant") {
-              return <Answer key={message.id} message={message} busy={busy && message === last} traces={status.traces} />;
+              return (
+                <Answer
+                  key={message.id}
+                  message={message}
+                  busy={busy && message === last}
+                  lost={error !== undefined && message === last}
+                  traces={status.traces}
+                />
+              );
             }
             const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
             return (
