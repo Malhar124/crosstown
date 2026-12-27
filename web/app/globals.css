@@ -69,6 +69,7 @@ button:active { transform: scale(0.97); }
 .notice { margin-top: var(--space-5); font-weight: 600; }
 .reason { margin-top: var(--space-3); color: var(--muted); font-size: var(--text-s); }
 .reason a { text-decoration: underline; text-underline-offset: 4px; }
+.try { margin-top: var(--space-5); }
 .failure { margin-top: var(--space-6); padding: var(--space-4) var(--space-5); border: 2px solid var(--cloud); border-radius: var(--radius-m); }
 .failure p { margin-bottom: var(--space-3); font-weight: 600; }
 .markdown { font-size: var(--text-l); overflow-wrap: anywhere; }

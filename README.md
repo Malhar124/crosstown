@@ -44,7 +44,7 @@ flowchart TD
 **Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, many instructions,
 and long input. A score at or above the threshold goes to the cloud. A manual selection always wins. A chat that is
 too long for the local model goes to the cloud. A follow-up such as "make it faster" to a cloud answer also goes to the
-cloud.
+cloud. "Try with the cloud model" below a local answer corrects a wrong selection.
 
 **Recovery** (`recovery.py`, `breaker.py`). Each request tries one fallback, one time only.
 

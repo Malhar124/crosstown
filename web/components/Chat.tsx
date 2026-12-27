@@ -179,6 +179,11 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
               </h2>
             );
           })}
+          {loaded && !busy && !failed && !lost && target === "local" && (
+            <button type="button" className="outline try" onClick={() => void regenerate({ body: { mode: "api" } })}>
+              Try with the cloud model
+            </button>
+          )}
           {failed && (
             <div className="failure" role="alert">
               <p>
