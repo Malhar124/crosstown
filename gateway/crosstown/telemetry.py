@@ -16,16 +16,16 @@ FIRST_TOKEN_BUCKETS = (0.1, 0.25, 0.5, 1, 2, 3, 5, 10, 20, 60)
 
 class Telemetry:
     def __init__(self) -> None:
-        export = bool(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"))
+        self.exporting = bool(os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT"))
         resource = Resource.create({"service.name": "crosstown-gateway"})
         self.traces = TracerProvider(resource=resource)
-        if export:
+        if self.exporting:
             self.traces.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
         view = View(
             instrument_name="crosstown.first_token",
             aggregation=ExplicitBucketHistogramAggregation(FIRST_TOKEN_BUCKETS),
         )
-        readers = [PeriodicExportingMetricReader(OTLPMetricExporter(), 10_000)] if export else []
+        readers = [PeriodicExportingMetricReader(OTLPMetricExporter(), 10_000)] if self.exporting else []
         self.metrics = MeterProvider(readers, resource, views=[view])
         self.tracer = self.traces.get_tracer("crosstown")
         meter = self.metrics.get_meter("crosstown")

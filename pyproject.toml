@@ -37,6 +37,7 @@ select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/test_*.py" = ["S101"]
+"evals/*" = ["S603"] # runs model code on purpose, in a sandbox
 
 [tool.pyright]
 include = ["gateway", "evals"]

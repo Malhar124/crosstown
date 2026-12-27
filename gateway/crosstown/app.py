@@ -152,7 +152,7 @@ def create_app(
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[config.web_origin],
+        allow_origins=[config.web_origin, config.web_origin.replace("localhost", "127.0.0.1")],
         allow_methods=["GET", "POST"],
         allow_headers=["content-type"],
     )
@@ -351,6 +351,7 @@ def create_app(
     async def status() -> dict[str, Any]:
         return {
             "dev": config.dev,
+            "traces": telemetry.exporting,
             "connected": switch.connected if switch else True,
             "available": {target: b.breaker.blocked() is None for target, b in backends.items()},
         }

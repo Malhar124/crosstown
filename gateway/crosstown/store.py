@@ -107,12 +107,14 @@ class Store:
         """Save the answer and its ledger row together, so that they cannot disagree."""
         timings = [{k: v for k, v in asdict(a).items() if k != "text"} for a in attempts]
         row = {**request, "attempts": json.dumps(timings)}
-        columns = ", ".join(row)
-        marks = ", ".join(f":{name}" for name in row)
         with self.db:
             self._add(request["chat_id"], request["message_id"], "assistant", parts)
-            # The column names are constants in app.py. The values are parameters.
-            self.db.execute(f"INSERT INTO requests ({columns}) VALUES ({marks})", row)  # noqa: S608
+            self.db.execute(
+                """INSERT INTO requests VALUES (:id, :chat_id, :message_id, :created_at, :query, :mode,
+                  :score, :reason, :selected, :answered, :outcome, :first_token_ms, :total_ms, :input_tokens,
+                  :output_tokens, :cost_usd, :price_version, :trace_id, :attempts)""",
+                row,
+            )
 
     def requests(self, limit: int) -> list[dict[str, Any]]:
         rows = self.db.execute("SELECT * FROM requests ORDER BY created_at DESC LIMIT ?", (limit,))

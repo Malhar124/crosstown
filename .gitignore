@@ -18,3 +18,4 @@ __pycache__/
 # Private planning documents
 Build plan AI router*
 Crosstown build plan/
+.playwright-mcp/

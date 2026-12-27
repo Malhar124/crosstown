@@ -2,7 +2,6 @@
 
 import asyncio
 import logging
-import os
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
 from dataclasses import dataclass, field
@@ -11,10 +10,8 @@ from email.utils import parsedate_to_datetime
 from typing import Any, Protocol
 
 import anyio
-
-os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")  # no network call at import
-import litellm  # noqa: E402
-from litellm.exceptions import AuthenticationError, PermissionDeniedError, RateLimitError  # noqa: E402
+import litellm
+from litellm.exceptions import AuthenticationError, PermissionDeniedError, RateLimitError
 
 litellm.suppress_debug_info = True
 logging.getLogger("LiteLLM").setLevel(logging.WARNING)
