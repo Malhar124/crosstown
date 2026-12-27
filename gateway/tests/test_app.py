@@ -126,6 +126,7 @@ def test_long_chat_does_not_fall_back_to_a_model_that_cannot_read_it(make):
     _, parts = ask(client, text="word " * 5000)
     assert data(parts, "usage")[0]["outcome"] == "failed"
     assert local.calls == 0
+    assert data(parts, "notice")[0]["text"].endswith("too long for the local model. Start a new chat.")
 
 
 def test_no_fallback_when_it_is_off(make):

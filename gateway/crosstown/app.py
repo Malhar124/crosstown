@@ -171,6 +171,7 @@ def create_app(
         other: Target = "local" if decision.target == "api" else "api"
         fits = other == "api" or prompt_size(messages) <= local_limit
         order: list[Target] = [decision.target, other] if config.fallback and fits else [decision.target]
+        too_long = "" if fits else " The chat is too long for the local model. Start a new chat."
         parts: list[dict[str, Any]] = []
         attempts: list[Attempt] = []
         call_span = None
@@ -289,7 +290,7 @@ def create_app(
                                     "target": attempt.target,
                                     "kind": attempt.outcome,
                                     "tokens": attempt.output_tokens,
-                                    "text": f"The {NAMES[attempt.target]} {attempt.error}.",
+                                    "text": f"The {NAMES[attempt.target]} {attempt.error}." + too_long,
                                 },
                             )
         finally:
