@@ -1,6 +1,24 @@
-import Markdown from "react-markdown";
-import { sections } from "@/lib/answer";
+import "katex/dist/katex.min.css";
+import Markdown, { type Options } from "react-markdown";
+import rehypeKatex from "rehype-katex";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import { markMath, sections } from "@/lib/answer";
 import { type ChatMessage, NAME, shortModel, traceUrl } from "@/lib/gateway";
+
+const MARKDOWN: Options = {
+  disallowedElements: ["img"],
+  // One $ is a price, not mathematics.
+  remarkPlugins: [remarkGfm, [remarkMath, { singleDollarTextMath: false }]],
+  rehypePlugins: [[rehypeKatex, { strict: false, errorColor: "inherit" }]],
+  components: {
+    table: ({ children }) => (
+      <div className="scroll-x" role="region" aria-label="Table" tabIndex={0}>
+        <table>{children}</table>
+      </div>
+    ),
+  },
+};
 
 type Props = { message: ChatMessage; busy: boolean; traces: boolean };
 
@@ -27,7 +45,7 @@ export function Answer({ message, busy, traces }: Props) {
             </h3>
             {text ? (
               <div className="markdown">
-                <Markdown disallowedElements={["img"]}>{text}</Markdown>
+                <Markdown {...MARKDOWN}>{markMath(text)}</Markdown>
               </div>
             ) : (
               busy && <p className="muted">Waiting for the first token…</p>

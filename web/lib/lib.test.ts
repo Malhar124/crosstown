@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { sections } from "./answer.ts";
+import { markMath, sections } from "./answer.ts";
 import { dollars, type RequestRow } from "./gateway.ts";
 import { buildingHeight, City, COLOR } from "./skyline.ts";
 
@@ -76,4 +76,17 @@ test("the canvas colors are the design tokens", () => {
   const { api, ...same } = COLOR;
   assert.equal(api, token("cloud"));
   for (const [name, value] of Object.entries(same)) assert.equal(value, token(name), name);
+});
+
+test("LaTeX delimiters change to the ones that the Markdown parser knows", () => {
+  assert.equal(markMath(String.raw`Area \(A = \$5\) is`), String.raw`Area $$ A = \$5 $$ is`);
+  assert.equal(markMath("So\n\\[\nx = 1\n- 2 \\\\[4pt]\n\\]\nend"), "So\n$$\nx = 1 - 2 \\\\[4pt]\n$$\nend");
+  assert.equal(markMath("1. Add\n   \\[ x \\]"), "1. Add\n   $$\n   x\n   $$");
+  assert.equal(markMath(String.raw`So \[ x \] is`), "So $$ x $$ is");
+});
+
+test("code and prices are not mathematics", () => {
+  for (const text of ["`\\(a\\)`", "```js\n\\[ a \\]\n```", "```js\n\\[ a \\]", "It costs $5 or $6.", "\\( open"]) {
+    assert.equal(markMath(text), text);
+  }
 });

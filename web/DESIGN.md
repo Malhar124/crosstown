@@ -5,7 +5,7 @@ Use only the values in `app/tokens.css`. Do not add a color, font size, space, o
 **Layout**
 - One left edge for each page (`--edge`) and one in the chat panel (`--inset`). Align text, buttons, and tables to it.
 - Button labels have 1 to 3 words on one line. If the row is too narrow, move the button to a new row.
-- No sideways scroll at 320 px. Correct the cause, do not hide the overflow. Only wide tables and code can scroll.
+- No sideways scroll at 320 px. Correct the cause, do not hide the overflow. Only wide tables, formulas, and code can scroll.
 - Full-screen height uses `svh`.
 
 **Color**

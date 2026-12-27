@@ -79,6 +79,13 @@ button:active { transform: scale(0.97); }
 .markdown blockquote { margin: 0; padding-left: var(--space-4); border-left: 2px solid var(--line); }
 .markdown code { font-family: var(--code); font-variant-numeric: slashed-zero; font-size: var(--text-s); background: var(--surface); border-radius: var(--radius-s); padding: 1px var(--space-1); }
 .markdown pre { background: var(--surface); border-radius: var(--radius-m); padding: var(--space-3) var(--space-4); overflow-x: auto; overflow-wrap: normal; }
+.markdown .scroll-x, .markdown .katex-display { overflow-x: auto; overflow-y: hidden; }
+.markdown table { border-collapse: collapse; font-size: var(--text-m); overflow-wrap: normal; }
+.markdown :is(th, td) { text-align: left; vertical-align: top; padding: var(--space-2) var(--space-5) var(--space-2) 0; }
+.markdown tr + tr, .markdown tbody { border-top: 1.5px solid var(--line); }
+.markdown .katex { font-size: var(--math); }
+.markdown .katex-display { margin: var(--space-3) 0; padding: var(--space-1) 0; }
+.markdown .katex-display > .katex { text-align: left; }
 .markdown pre code { padding: 0; background: none; line-height: 1.45; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: var(--space-4) var(--inset); font-weight: 600; }
 .stats dd { font-size: var(--text-xl); font-variant-numeric: tabular-nums; line-height: 1.3; }

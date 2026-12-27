@@ -17,6 +17,8 @@
   --display: var(--font-goldman), sans-serif;
   --body: var(--font-chakra), sans-serif;
   --code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* The formula font looks smaller than the body font. */
+  --math: 1.1em;
   --text-s: 16px;
   --text-m: 17px;
   --text-l: 18.5px;
