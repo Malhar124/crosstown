@@ -2,19 +2,25 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useRouter } from "next/navigation";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { sections } from "@/lib/answer";
-import { type ChatMessage, dollars, GATEWAY, get, type Mode, type RequestRow, seconds, type Status } from "@/lib/gateway";
+import { type ChatMessage, GATEWAY, get, type Mode, type RequestRow, type Status } from "@/lib/gateway";
 import { Answer } from "./Answer";
 import { Header } from "./Header";
 import { Skyline } from "./Skyline";
 
-const MODES: [Mode, string][] = [
-  ["auto", "Auto"],
-  ["local", "Local"],
-  ["api", "Cloud"],
+const MODES: [Mode, string, string][] = [
+  ["auto", "Auto", "Easy questions go to the local model. Hard ones go to the cloud."],
+  ["local", "Local", "Your questions stay on this computer."],
+  ["api", "Cloud", "Your questions and this chat go to the cloud provider."],
 ];
+const EXAMPLES = [
+  "Plan three simple dinners for this week.",
+  "Explain how compound interest works.",
+  "Write a Python function that removes duplicates from a list.",
+];
+
+const textOf = (message: ChatMessage) => message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
 
 // The gateway has the chat history, so send only the question. A retry sends the same message ID.
 const transport = new DefaultChatTransport<ChatMessage>({
@@ -28,12 +34,13 @@ const transport = new DefaultChatTransport<ChatMessage>({
 type Props = { id: string; saved: ChatMessage[]; requests: RequestRow[]; status: Status };
 
 export function Chat({ id, saved, requests: savedRequests, status: savedStatus }: Props) {
-  const router = useRouter();
   const [requests, setRequests] = useState(savedRequests);
   const [status, setStatus] = useState(savedStatus);
   const [mode, setMode] = useState<Mode>();
   const [loaded, setLoaded] = useState(false);
   const [failedNow, setFailedNow] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
 
@@ -80,6 +87,8 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     load()
       .catch(() => undefined) // The gateway is off. The next question shows the error.
       .finally(() => setLoaded(true));
+    // On a phone, the focus would open the keyboard.
+    if (matchMedia("(pointer: fine)").matches) composer.current?.focus();
     return () => {
       left = true;
     };
@@ -93,25 +102,36 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   }, [lost, busy, refresh]);
 
   useEffect(() => {
-    if (follow.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+    if (follow.current && messages.length) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
   }, [messages]);
 
   const last = messages.at(-1);
   const answer = last?.role === "assistant" ? sections(last.parts) : undefined;
   const target = answer?.sections.at(-1)?.route?.target;
   const usage = answer?.usage;
-  const score = usage?.score ?? answer?.sections.find((s) => s.route)?.route?.score;
+  const lastQuestion = messages.findLast((message) => message.role === "user");
   const failed = loaded && !busy && (error || usage?.outcome === "failed" || last?.role === "user");
 
+  /** With a message ID, the text replaces that question and its answer. */
+  const send = (text: string, messageId?: string) => {
+    if (busy || !loaded || !text.trim()) return false;
+    follow.current = true;
+    void sendMessage({ text: text.trim(), messageId }, { body: { mode } });
+    return true;
+  };
+  const again = (model = mode) => void regenerate({ body: { mode: model } });
   const ask = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || !loaded) return;
     const form = event.currentTarget;
-    const text = String(new FormData(form).get("question")).trim();
-    if (!text) return;
-    follow.current = true;
-    void sendMessage({ text }, { body: { mode } });
-    form.reset();
+    if (send(String(new FormData(form).get("question")))) form.reset();
+  };
+  const edit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (send(String(new FormData(event.currentTarget).get("edited")), lastQuestion?.id)) closeEdit();
+  };
+  const closeEdit = () => {
+    setEditing(false);
+    composer.current?.focus();
   };
   const sendOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
@@ -142,9 +162,6 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
             {status.connected ? "Disconnect the cloud" : "Reconnect the cloud"}
           </button>
         )}
-        <button type="button" className="outline" onClick={() => router.push(`/c/${crypto.randomUUID()}`)}>
-          New chat
-        </button>
       </Header>
       <main className="panel">
         <h1 className="sr">Chat</h1>
@@ -159,7 +176,16 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
           }}
         >
           {messages.length === 0 && (
-            <p className="empty">Ask a question. The router selects the local model or the cloud model.</p>
+            <>
+              <p className="empty">What do you want to know?</p>
+              <div className="examples">
+                {EXAMPLES.map((text) => (
+                  <button key={text} type="button" className="action" disabled={!loaded} onClick={() => send(text)}>
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
           {messages.map((message) => {
             if (message.role === "assistant") {
@@ -169,51 +195,84 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
                   message={message}
                   busy={busy && message === last}
                   traces={status.traces}
-                />
+                >
+                  {message === last && loaded && !failed && (
+                    <>
+                      {usage?.cut && (
+                        <button type="button" className="action" onClick={() => send("Continue")}>
+                          Continue
+                        </button>
+                      )}
+                      <button type="button" className="action" onClick={() => again()}>
+                        Answer again
+                      </button>
+                      {!lost && target === "local" && (
+                        <button type="button" className="action" onClick={() => again("api")}>
+                          Try the cloud
+                        </button>
+                      )}
+                    </>
+                  )}
+                </Answer>
               );
             }
-            const text = message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+            const text = textOf(message);
+            const newest = message === lastQuestion && loaded && !busy;
+            if (newest && editing) {
+              return (
+                <form key={message.id} className="edit turn" onSubmit={edit}>
+                  <label htmlFor="edited">Edit your question. The new answer replaces the old one.</label>
+                  <textarea
+                    id="edited"
+                    name="edited"
+                    autoFocus
+                    maxLength={100_000}
+                    defaultValue={text}
+                    onKeyDown={(event) => (event.key === "Escape" ? closeEdit() : sendOnEnter(event))}
+                  />
+                  <div className="actions">
+                    <button className="action">Send</button>
+                    <button type="button" className="action" onClick={closeEdit}>
+                      Cancel
+                    </button>
+                  </div>
+                </form>
+              );
+            }
             return (
-              <h2 key={message.id} className={`question turn${text.length > 160 ? " long" : ""}`}>
-                {text}
-              </h2>
+              <div key={message.id} className="turn">
+                <h2 className={`question${text.length > 160 ? " long" : ""}`}>{text}</h2>
+                {newest && (
+                  <button type="button" className="action" onClick={() => setEditing(true)}>
+                    Edit
+                  </button>
+                )}
+              </div>
             );
           })}
-          {loaded && !busy && !failed && !lost && target === "local" && (
-            <button type="button" className="outline try" onClick={() => void regenerate({ body: { mode: "api" } })}>
-              Try with the cloud model
-            </button>
-          )}
           {failed && (
             <div className="failure" role="alert">
               <p>
                 {error ? "The gateway does not answer, or the connection was lost." : "No model completed the answer."}{" "}
                 Your question is safe.
               </p>
-              <button type="button" className="outline" onClick={() => void regenerate({ body: { mode } })}>
-                Retry
-              </button>
+              <div className="actions">
+                <button type="button" className="action" onClick={() => again()}>
+                  Retry
+                </button>
+                {!error && !lost && mode === "local" && (
+                  <button type="button" className="action" onClick={() => again("api")}>
+                    Try the cloud
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </div>
         <p className="sr" role="status">
           {busy ? "The model is answering." : usage?.outcome === "ok" ? "The answer is complete." : ""}
         </p>
-        <dl className="stats">
-          <div>
-            <dt>First token</dt>
-            <dd>{usage?.firstTokenMs != null ? seconds(usage.firstTokenMs) : "–"}</dd>
-          </div>
-          <div>
-            <dt>Cost</dt>
-            <dd>{usage ? dollars(usage.costUsd) : "–"}</dd>
-          </div>
-          <div>
-            <dt>Difficulty</dt>
-            <dd>{score?.toFixed(2) ?? "–"}</dd>
-          </div>
-        </dl>
-        <fieldset className="modes">
+        <fieldset className="modes" aria-describedby="mode-help">
           <legend className="sr">Model selection</legend>
           {MODES.map(([value, label]) => (
             <label key={value}>
@@ -222,11 +281,17 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
             </label>
           ))}
         </fieldset>
+        <p id="mode-help" className="mode-help">
+          {lost && mode !== "local"
+            ? "The cloud model is not available now, so the local model answers."
+            : MODES.find(([value]) => value === mode)?.[2]}
+        </p>
         <form className="composer" onSubmit={ask}>
           <label htmlFor="question" className="sr">
             Your question
           </label>
           <textarea
+            ref={composer}
             id="question"
             name="question"
             rows={1}

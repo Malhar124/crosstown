@@ -43,8 +43,13 @@ flowchart TD
 
 **Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, data extraction,
 many instructions, and long input. A score at or above the threshold goes to the cloud. A manual selection always wins.
-A chat that is too long for the local model goes to the cloud. A follow-up such as "make it faster" to a cloud answer also goes to the
-cloud. "Try with the cloud model" below a local answer corrects a wrong selection.
+A chat that is too long for the local model goes to the cloud. A follow-up such as "make it faster" to a cloud answer
+also goes to the cloud. "Try the cloud" below a local answer corrects a wrong selection.
+
+**Chats.** The History page searches, opens, and deletes chats. You can copy an answer or its code, edit your last
+question, and get a new answer. A deleted chat loses all its text, but its time and cost stay in the totals. "Details"
+below an answer shows why the router selected the model, and the time and cost. The Activity pages have the requests,
+costs, and tests.
 
 **Recovery** (`recovery.py`, `breaker.py`). Each request tries one fallback, one time only.
 
@@ -103,7 +108,7 @@ changed the router because of these results, also write new test queries.
 1. Add `GROQ_API_KEY` and `GEMINI_API_KEY` to `.env`.
 2. Run `make eval`. Each answer is saved, so a rate limit only stops it: run it again to continue.
 3. Set `THRESHOLD` in `router.py` to the value that `make eval` shows. It uses the 50 tuning queries only.
-4. Run `make eval-final` one time. It uses the other 100 queries. The Tests page shows the result.
+4. Run `make eval-final` one time. It uses the other 100 queries. The Tests page, below Activity, shows the result.
 5. Check 20 decisions of the judge in `evals/review.md`.
 
 Of the 100 test queries, code checks 70: mathematics, Python with unit tests, data extraction, and facts. A Gemini

@@ -41,7 +41,7 @@ export default async function RequestsPage() {
         </div>
         {requests.length === 0 ? (
           <p className="note">
-            There are no requests. <Link href="/">Ask the first question.</Link>
+            There are no requests. <Link href="/new">Ask the first question.</Link>
           </p>
         ) : (
           <table className="rows requests">
@@ -63,9 +63,13 @@ export default async function RequestsPage() {
                   <tr key={row.id}>
                     <td className="time">{time.format(row.created_at * 1000)}</td>
                     <td className="name">
-                      <Link href={`/c/${row.chat_id}`} prefetch={false}>
-                        {row.query}
-                      </Link>
+                      {row.query ? (
+                        <Link href={`/c/${row.chat_id}`} prefetch={false}>
+                          {row.query}
+                        </Link>
+                      ) : (
+                        <span className="muted">Deleted chat</span>
+                      )}
                     </td>
                     <td className="bar">
                       <div className="wipe" style={{ animationDelay: `${Math.min(i, 12) * 110}ms` }}>

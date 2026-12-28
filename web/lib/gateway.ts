@@ -26,6 +26,11 @@ export type UsageData = {
 };
 export type ChatMessage = UIMessage<unknown, { route: RouteData; notice: NoticeData; usage: UsageData }>;
 
+export type ChatList = {
+  chats: { id: string; title: string; updated_at: number; questions: number }[];
+  more: boolean;
+};
+
 export type Attempt = {
   target: Target;
   outcome: "ok" | "stopped" | NoticeData["kind"];

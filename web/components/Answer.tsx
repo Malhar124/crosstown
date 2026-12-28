@@ -1,10 +1,22 @@
 import "katex/dist/katex.min.css";
+import { type ComponentProps, type ReactNode, useRef } from "react";
 import Markdown, { type Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { markMath, sections } from "@/lib/answer";
-import { type ChatMessage, NAME, shortModel, traceUrl } from "@/lib/gateway";
+import { type ChatMessage, dollars, NAME, seconds, shortModel, traceUrl } from "@/lib/gateway";
+import { CopyButton } from "./CopyButton";
+
+function CodeBlock({ children }: ComponentProps<"pre">) {
+  const code = useRef<HTMLPreElement>(null);
+  return (
+    <div className="code">
+      <CopyButton name="the code" text={() => code.current?.textContent ?? ""} />
+      <pre ref={code}>{children}</pre>
+    </div>
+  );
+}
 
 const MARKDOWN: Options = {
   disallowedElements: ["img"],
@@ -12,6 +24,7 @@ const MARKDOWN: Options = {
   remarkPlugins: [remarkGfm, [remarkMath, { singleDollarTextMath: false }]],
   rehypePlugins: [[rehypeKatex, { strict: false, errorColor: "inherit" }]],
   components: {
+    pre: CodeBlock,
     table: ({ children }) => (
       <div className="scroll-x" role="region" aria-label="Table" tabIndex={0}>
         <table>{children}</table>
@@ -20,10 +33,11 @@ const MARKDOWN: Options = {
   },
 };
 
-type Props = { message: ChatMessage; busy: boolean; traces: boolean };
+/** `children` are more buttons for this answer. */
+type Props = { message: ChatMessage; busy: boolean; traces: boolean; children?: ReactNode };
 
 /** Shows each model call of one answer. A cut answer stays, and the next model starts below it. */
-export function Answer({ message, busy, traces }: Props) {
+export function Answer({ message, busy, traces, children }: Props) {
   const { sections: list, usage } = sections(message.parts);
   return (
     <>
@@ -48,23 +62,43 @@ export function Answer({ message, busy, traces }: Props) {
                 <Markdown {...MARKDOWN}>{markMath(text)}</Markdown>
               </div>
             ) : (
-              busy && <p className="muted">Waiting for the first token…</p>
+              busy && <p className="muted">The model is starting…</p>
             )}
             {cut && <p className="notice">{notice.text}</p>}
             {last && (
-              <p className="reason">
-                {route.reason}
-                {usage?.cut && " The answer reached its length limit."}
-                {usage?.outcome === "stopped" && " The answer was stopped."}
-                {traces && usage && (
-                  <>
-                    {" "}
+              <>
+                {usage?.cut && <p className="notice">The answer reached its length limit.</p>}
+                {usage?.outcome === "stopped" && <p className="notice">The answer was stopped.</p>}
+                {!busy && (
+                  <div className="actions">
+                    {text && <CopyButton name="the answer" text={() => text} />}
+                    {children}
+                  </div>
+                )}
+                <details className="details">
+                  <summary>Details</summary>
+                  <p>{route.reason}</p>
+                  <dl>
+                    <dt>Difficulty, from 0 to 1</dt>
+                    <dd>{route.score.toFixed(2)}</dd>
+                    {usage && (
+                      <>
+                        <dt>First word after</dt>
+                        <dd>{usage.firstTokenMs === null ? "–" : seconds(usage.firstTokenMs)}</dd>
+                        <dt>Total time</dt>
+                        <dd>{seconds(usage.totalMs)}</dd>
+                        <dt>Cost</dt>
+                        <dd>{dollars(usage.costUsd)}</dd>
+                      </>
+                    )}
+                  </dl>
+                  {traces && usage && (
                     <a href={traceUrl(usage.traceId)} target="_blank" rel="noreferrer">
                       Open the trace
                     </a>
-                  </>
-                )}
-              </p>
+                  )}
+                </details>
+              </>
             )}
           </section>
         );

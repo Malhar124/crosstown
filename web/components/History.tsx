@@ -1,0 +1,93 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { type ChatList, GATEWAY, get } from "@/lib/gateway";
+
+const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+export function History({ saved }: { saved: ChatList }) {
+  const [list, setList] = useState(saved);
+  const [search, setSearch] = useState("");
+  const [deleting, setDeleting] = useState<string>();
+  const [message, setMessage] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  // The browser can show an old copy of this page after Back, so load the list on the first view too.
+  useEffect(() => {
+    let old = false;
+    const timer = setTimeout(async () => {
+      try {
+        const found = await get<ChatList>(`/chats?q=${encodeURIComponent(search)}`);
+        if (old) return;
+        setList(found);
+        setMessage("");
+      } catch {
+        if (!old) setMessage("The gateway does not answer. Start it, then search again.");
+      }
+    }, search ? 200 : 0);
+    return () => {
+      old = true;
+      clearTimeout(timer);
+    };
+  }, [search]);
+
+  const remove = async (id: string) => {
+    const response = await fetch(`${GATEWAY}/chats/${id}`, { method: "DELETE" }).catch(() => undefined);
+    setDeleting(undefined);
+    input.current?.focus();
+    if (!response?.ok) return setMessage("The chat was not deleted. Make sure that the gateway runs, then try again.");
+    setList(({ chats, more }) => ({ chats: chats.filter((chat) => chat.id !== id), more }));
+    setMessage("The chat was deleted.");
+  };
+
+  return (
+    <>
+      <label className="search">
+        Search questions and answers
+        <input ref={input} type="search" maxLength={200} value={search} onChange={(e) => setSearch(e.target.value)} />
+      </label>
+      <p className="note" role="status">
+        {message}
+      </p>
+      {list.chats.length === 0 && (
+        <p className="note">
+          {search.trim() ? (
+            "No chat has this text."
+          ) : (
+            <>
+              There are no chats. <Link href="/new">Ask the first question.</Link>
+            </>
+          )}
+        </p>
+      )}
+      <ul className="chats">
+        {list.chats.map((chat) => (
+          <li key={chat.id}>
+            <Link href={`/c/${chat.id}`} prefetch={false}>
+              <strong>{chat.title}</strong>
+              <span>
+                {date.format(chat.updated_at * 1000)}, {chat.questions} {chat.questions === 1 ? "question" : "questions"}
+              </span>
+            </Link>
+            {deleting === chat.id ? (
+              <div className="actions" role="group" aria-label={`Delete "${chat.title}"? You cannot undo this.`}>
+                <button type="button" className="action danger" onClick={() => void remove(chat.id)}>
+                  Delete forever
+                </button>
+                <button type="button" className="action" autoFocus onClick={() => setDeleting(undefined)}>
+                  Keep
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="action" aria-label={`Delete "${chat.title}"`} onClick={() => setDeleting(chat.id)}>
+                Delete
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {list.more && <p className="note">This list has the newest {list.chats.length} chats. Search to find an older one.</p>}
+    </>
+  );
+}

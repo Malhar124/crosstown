@@ -26,7 +26,7 @@ MATH = re.compile(
 DATA = re.compile(r"\b(?:extract|json|csv|xml|yaml)\b", re.IGNORECASE)
 LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+", re.MULTILINE)
 CLAUSE = re.compile(r"[.;?!]\s+|\b(?:and then|then|also|finally)\b", re.IGNORECASE)
-# shortcut: words only. It misses a follow-up that has none of them: "Try with the cloud model" corrects that.
+# shortcut: words only. It misses a follow-up that has none of them: "Try the cloud" corrects that.
 FOLLOW_UP = re.compile(
     r"\b(?:it|its|this|that|these|those|them|they|same|again|instead|above|previous|more)\b|"
     r"^\W*(?:and|but|or|so|now|then|also|why|what about|what if|continue|go on|explain|add|use|change|fix|"
