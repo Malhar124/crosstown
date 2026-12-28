@@ -24,6 +24,7 @@ import {
 import { liveBuilding } from "@/lib/skyline";
 import { Answer } from "./Answer";
 import { Header } from "./Header";
+import { Icon } from "./Icon";
 import { Skyline } from "./Skyline";
 
 const EXAMPLES = [
@@ -250,10 +251,12 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
                         </button>
                       )}
                       <button type="button" className="action" onClick={() => again()}>
+                        <Icon name="again" />
                         Answer again
                       </button>
                       {next && (
                         <button type="button" className="action" onClick={() => again(next)}>
+                          <Icon name="larger" />
                           Try {LABEL[next]}
                         </button>
                       )}
@@ -287,9 +290,10 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
             }
             return (
               <div key={message.id} className="turn">
-                <h2 className={`question${text.length > 160 ? " long" : ""}`}>{text}</h2>
+                <h2 className="question">{text}</h2>
                 {newest && (
                   <button type="button" className="action" onClick={() => setEditing(true)}>
+                    <Icon name="edit" />
                     Edit
                   </button>
                 )}
@@ -304,10 +308,12 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
               </p>
               <div className="actions">
                 <button type="button" className="action" onClick={() => again()}>
+                  <Icon name="again" />
                   Retry
                 </button>
                 {!error && nextFromLocal && mode === "local" && (
                   <button type="button" className="action" onClick={() => again(nextFromLocal)}>
+                    <Icon name="larger" />
                     Try {LABEL[nextFromLocal]}
                   </button>
                 )}

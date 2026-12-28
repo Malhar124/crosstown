@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ChatLink } from "./ChatLink";
+import { Icon } from "./Icon";
 
 const PAGES = [
   ["History", "/history"],
@@ -35,6 +36,7 @@ export function Header({ page, children }: { page: Page; children?: ReactNode })
         </nav>
         {children}
         <Link href="/new" prefetch={false} className="outline">
+          <Icon name="plus" />
           New chat
         </Link>
       </header>

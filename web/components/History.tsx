@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { type ChatList, GATEWAY, get } from "@/lib/gateway";
+import { Icon } from "./Icon";
 
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
@@ -46,6 +47,7 @@ export function History({ saved }: { saved: ChatList }) {
       <label className="search">
         Search questions and answers
         <input ref={input} type="search" maxLength={200} value={search} onChange={(e) => setSearch(e.target.value)} />
+        <Icon name="search" />
       </label>
       <p className="note" role="status">
         {message}
@@ -73,6 +75,7 @@ export function History({ saved }: { saved: ChatList }) {
             {deleting === chat.id ? (
               <div className="actions" role="group" aria-label={`Delete "${chat.title}"? You cannot undo this.`}>
                 <button type="button" className="action danger" onClick={() => void remove(chat.id)}>
+                  <Icon name="delete" />
                   Delete forever
                 </button>
                 <button type="button" className="action" autoFocus onClick={() => setDeleting(undefined)}>
@@ -81,6 +84,7 @@ export function History({ saved }: { saved: ChatList }) {
               </div>
             ) : (
               <button type="button" className="action" aria-label={`Delete "${chat.title}"`} onClick={() => setDeleting(chat.id)}>
+                <Icon name="delete" />
                 Delete
               </button>
             )}

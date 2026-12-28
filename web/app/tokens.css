@@ -24,11 +24,12 @@
   --code: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   /* The formula font looks smaller than the body font. */
   --math: 1.1em;
+  /* s: buttons, notes, tables. m: reading and fields. l: your question. xl: the title of a page. */
   --text-s: 16px;
-  --text-m: 17px;
-  --text-l: 18.5px;
-  --text-xl: 25px;
-  --text-2xl: 31px;
+  --text-m: 18px;
+  --text-l: 24px;
+  --text-xl: 32px;
+  --icon: 20px;
 
   /* What each space tells the reader: web/DESIGN.md, "Space". */
   --space-1: 4px;
@@ -62,7 +63,7 @@
   :root {
     --edge: var(--space-4);
     --inset: var(--space-4);
-    --text-2xl: 25px;
+    --text-xl: 24px;
   }
 }
 /* A very narrow screen, or a page at 400% zoom. */

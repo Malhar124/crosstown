@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 
 const LABEL = { ready: "Copy", done: "Copied", failed: "Not copied" };
 
@@ -22,6 +23,7 @@ export function CopyButton({ text, name }: { text: () => string; name: string })
   };
   return (
     <button type="button" className="action" onClick={() => void copy()}>
+      <Icon name={state === "done" ? "done" : "copy"} />
       <span aria-live="polite">{LABEL[state]}</span>
       <span className="sr"> {name}</span>
     </button>

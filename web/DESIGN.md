@@ -1,7 +1,7 @@
 # Design rules
 
 Use only the values in `app/tokens.css`. Do not add a color, font size, space, border, or radius without a change there.
-A test in `lib/lib.test.ts` finds each margin, padding, and border that is not a token.
+A test in `lib/lib.test.ts` finds each margin, padding, border, and text size that is not a token.
 
 **Self-evident**
 - A person must see what to press, what is selected, and what occurred, without a thought. If a control needs a
@@ -47,11 +47,20 @@ A test in `lib/lib.test.ts` finds each margin, padding, and border that is not a
 - To fade elements that overlap, fade the parent.
 
 **Text**
+- Four sizes: 16 px for buttons, notes, and tables, 18 px for reading and fields, 24 px for your question, 32 px for the
+  title of a page (24 px below 1100 px).
+- Goldman (`--display`) is for the logo, the titles, and the large numbers only. All other text is Chakra Petch.
+- One thing has one look: a short question and a long question use the same font and size.
 - Below 18 px, use weight 500 or more. Contrast is 4.5:1 or more.
 - Code uses `--code` with slashed zeros. Normal text does not.
 - A highlight goes past the text on each side. The text stays on the left edge.
 - An error gives the problem and the action in words.
 - Text in a chart keeps its size on a phone. Use percentages for positions, not a `viewBox`.
+
+**Icons**
+- An icon always has its word beside it. A person must not guess. Do not make a button with only an icon.
+- One icon has one meaning. All icons are in `components/Icon.tsx`: a grid of 24, a line of 2, no fill.
+- Give an icon only to an action that comes again on many pages or answers. Other buttons have only words.
 
 **Motion**
 - 24 frames each second or more. Animate only position, scale, opacity, and clip.

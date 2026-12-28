@@ -305,10 +305,10 @@ test("the notice names each provider one time", () => {
   assert.equal(providers({ models } as unknown as Status), "Google and Groq");
 });
 
-test("the style sheet uses only the spaces and borders of the design system", () => {
+test("the style sheet uses only the spaces, borders, and text sizes of the design system", () => {
   const read = (name: string) => readFileSync(new URL(`../app/${name}`, import.meta.url), "utf8");
   const css = read("globals.css");
-  const boxes = css.matchAll(/(?<![a-z-])(?:margin|padding|gap|border|outline)[a-z-]*: [^;}]+/g);
+  const boxes = css.matchAll(/(?<![a-z-])(?:margin|padding|gap|border|outline|font)[a-z-]*: [^;}]+/g);
   assert.deepEqual([...boxes].map(String).filter((rule) => /\dpx/.test(rule)), []);
   const names = (text: string, pattern: RegExp) => new Set(text.match(pattern));
   const defined = names(read("tokens.css") + css, /--[a-z0-9-]+(?=:)/g);
