@@ -119,7 +119,10 @@ no network and no file writes. The targets are 40% less cost and a loss of 5 poi
 
 - One user on one computer. The gateway has no login and listens only on `127.0.0.1`.
 - The router uses keywords. It can be wrong about a short question that is difficult.
-- The local model is `llama3.2:3b`, which fits in 8 GB of RAM. With 16 GB, set `CROSSTOWN_LOCAL_MODEL` to a larger one.
+- The local model is `llama3.2:3b`, which fits in 8 GB of RAM. With 16 GB, you can use `qwen3.5:4b`: run
+  `ollama pull qwen3.5:4b`, set `CROSSTOWN_LOCAL_MODEL=ollama_chat/qwen3.5:4b` in `.env`, and start the app again. On 13
+  open tuning queries, its quality was 87 and `llama3.2:3b` had 72. On a Mac with 8 GB, a long answer took 120 s, not
+  40 s. The final test did not use this model.
 - With 100 queries, a very small quality difference cannot be proved.
 - LiteLLM is locked to 1.106.12. Version 1.107.0 was
   [compromised](https://docs.litellm.ai/blog/security-incident-oct-21-2026). Do not install it.

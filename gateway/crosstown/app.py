@@ -130,6 +130,7 @@ def make_model(name: str, target: Target, config: settings.Config) -> Model:
             "num_ctx": config.local_context,
             "max_tokens": config.local_output,
             "keep_alive": "30m",
+            "think": False,  # some models use all their output tokens to think, and give an empty answer
         }
     else:
         options = {"max_tokens": config.api_output}
