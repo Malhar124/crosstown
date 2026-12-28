@@ -18,6 +18,7 @@ export default async function CostsPage() {
   const { target, model, price, days } = await load<Costs>("/costs");
   const total = days.reduce((sum, d) => sum + d.cost_usd, 0);
   const largest = days.reduce((sum, d) => sum + d.largest_usd, 0);
+  const saving = largest && Math.round((1 - total / largest) * 100);
   const top = Math.max(...days.map((d) => d.largest_usd), 1e-9);
   const width = 900;
   const step = width / Math.max(days.length, 8);
@@ -33,7 +34,7 @@ export default async function CostsPage() {
           {largest > 0 && (
             <p>
               {dollars(largest)} if the {target} model answered everything:{" "}
-              <span className="local">{Math.round((1 - total / largest) * 100)}% saved</span>
+              {saving < 0 ? <span>{-saving}% more with the router</span> : <span className="local">{saving}% saved</span>}
             </p>
           )}
         </div>

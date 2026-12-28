@@ -47,7 +47,7 @@ LOCAL = ""
 # List prices in USD for one token. Add a new version when a price changes: old requests keep theirs.
 PRICE_VERSION = "2026-12-28"
 PRICES = {
-    "gemini/gemini-2.5-flash-lite": (0.10e-6, 0.40e-6),
+    "gemini/gemini-3.5-flash-lite": (0.30e-6, 2.50e-6),
     "groq/openai/gpt-oss-120b": (0.33e-6, 0.71e-6),
     "openrouter/z-ai/glm-5.3:free": (0.45e-6, 2.00e-6),  # the price of the version that is not free
     "fake-small": (0.10e-6, 0.40e-6),

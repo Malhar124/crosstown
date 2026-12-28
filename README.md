@@ -21,7 +21,7 @@ Each key in `.env` adds one model. Without a key, the local model answers everyt
 
 | Size | Model | Free key | Free limit |
 | --- | --- | --- | --- |
-| Small | Gemini 2.5 Flash-Lite | [Google](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | See AI Studio |
+| Small | Gemini 3.5 Flash-Lite | [Google](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | See AI Studio |
 | Medium | gpt-oss-120b | [Groq](https://console.groq.com/keys), `GROQ_API_KEY` | 100 requests a day |
 | Large | GLM-5.3 | [OpenRouter](https://openrouter.ai/settings/keys), `OPENROUTER_API_KEY` | 50 requests a day |
 | Local | llama3.2:3b in Ollama | None | None |
