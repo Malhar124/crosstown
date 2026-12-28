@@ -86,7 +86,8 @@ class Live:
                 sent += 1
                 yield self.events[sent - 1]
             if self.task.done():
-                self.task.result()  # an error must break the stream, not end it silently
+                if not self.task.cancelled():  # a stop before the first event
+                    self.task.result()  # an error must break the stream, not end it silently
                 return
             await self.changed.wait()
 

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import sqlite3
 import threading
@@ -148,6 +149,20 @@ def test_no_fallback_when_it_is_off(make):
 )
 def test_bad_input_is_refused(make, change):
     assert make().post("/chat", json=question() | change).status_code == 422
+
+
+def test_an_answer_that_stops_before_it_starts_still_ends_its_stream(make):
+    app = make().app
+
+    async def ask_all() -> list[int]:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://localhost") as web:
+            message = {"role": "user", "parts": [{"type": "text", "text": "Hi"}]}
+            tasks = [
+                web.post("/chat", json={"id": "c1", "message": message | {"id": f"m{i}"}}) for i in range(4)
+            ]
+            return [response.status_code for response in await asyncio.gather(*tasks)]
+
+    assert asyncio.run(ask_all()) == [200] * 4
 
 
 def test_other_hosts_and_origins_are_refused(make):
