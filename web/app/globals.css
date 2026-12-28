@@ -68,7 +68,7 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 :is(.header nav, .tabs) a:hover { border-bottom-color: var(--frame); text-decoration: none; }
 :is(.header nav, .tabs) a[aria-current] { color: var(--router); border-bottom-color: var(--router); }
 .tabs {
-  max-width: calc(var(--page) - 2 * var(--edge)); margin: var(--space-4) var(--edge) 0;
+  margin: var(--space-4) var(--edge) 0;
   border-bottom: var(--border-line) solid var(--line); font-weight: 600;
 }
 
@@ -188,7 +188,7 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
 .chats span { color: var(--muted); font-size: var(--text-s); }
 
 /* Requests, Tests, Costs */
-.page { padding: var(--space-6) var(--edge) var(--space-12); max-width: var(--page); }
+.page { padding: var(--space-6) var(--edge) var(--space-12); }
 .big { display: block; width: 100%; height: 170px; }
 .grid-move { animation: grid-move 3s linear infinite; }
 @keyframes grid-move { to { transform: translateX(34px); } }
@@ -215,7 +215,7 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
 .page h1 { font: 400 var(--text-xl)/1.18 var(--display); color: var(--router); }
 .page h1 + .note { margin-top: var(--space-2); }
 .page h2 { font-size: var(--text-m); font-weight: 700; margin: var(--space-12) 0 var(--space-2); }
-.chart { display: block; width: 100%; max-width: 900px; overflow: visible; }
+.chart { display: block; width: 100%; overflow: visible; }
 .chart text { fill: var(--muted); font: 500 var(--text-s) var(--body); }
 .chart .label { fill: var(--text); font-weight: 700; }
 .chart .mark:hover, .chart .mark:focus-visible { stroke: var(--text); stroke-width: 3; outline: none; }

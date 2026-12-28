@@ -12,7 +12,8 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 - Remove words before you add them.
 
 **Layout**
-- One left edge for each page (`--edge`) and one in the chat panel (`--inset`). Align text, buttons, and tables to it.
+- One left and one right edge for each page (`--edge`), and one in the chat panel (`--inset`). Align text, buttons, and
+  tables to it. Lines, tables, and charts end at the right edge, below the last button of the header.
 - Button labels have 1 to 3 words on one line. If the row is too narrow, move the button to a new row.
 - No sideways scroll at 320 px. Correct the cause, do not hide the overflow. Only wide tables, formulas, and code can scroll.
 - Full-screen height uses `svh`.
