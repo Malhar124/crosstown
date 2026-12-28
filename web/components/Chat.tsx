@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { sections } from "@/lib/answer";
+import { keepChat } from "@/lib/chat";
 import { type ChatMessage, GATEWAY, get, type Mode, type RequestRow, type Status } from "@/lib/gateway";
 import { Answer } from "./Answer";
 import { Header } from "./Header";
@@ -73,6 +74,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
 
   // The browser can show an old copy of this page after Back, and an answer can still run after a reload.
   useEffect(() => {
+    keepChat(id);
     let left = false;
     const load = async () => {
       const newest = await get<ChatMessage[]>(`/chats/${id}`);

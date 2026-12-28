@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { ChatLink } from "./ChatLink";
 
 const PAGES = [
-  ["Chat", "/"],
   ["History", "/history"],
   ["Activity", "/requests"],
 ] as const;
@@ -21,6 +21,7 @@ export function Header({ page, children }: { page: Page; children?: ReactNode })
       <header className="header">
         <strong className="logo">Crosstown</strong>
         <nav aria-label="Pages">
+          <ChatLink current={page === "Chat"} />
           {PAGES.map(([name, href]) => {
             const current = name === page ? "page" : name === "Activity" && activity ? "true" : undefined;
             return (

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { markMath, sections } from "./answer.ts";
+import { chatPath, keepChat } from "./chat.ts";
 import { dollars, type RequestRow } from "./gateway.ts";
 import { buildingHeight, City, COLOR } from "./skyline.ts";
 
@@ -89,4 +90,16 @@ test("code and prices are not mathematics", () => {
   for (const text of ["`\\(a\\)`", "```js\n\\[ a \\]\n```", "```js\n\\[ a \\]", "It costs $5 or $6.", "\\( open"]) {
     assert.equal(markMath(text), text);
   }
+});
+
+test("the Chat link returns to the open chat, also when it has no question", () => {
+  const saved = new Map<string, string>();
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    value: { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) },
+  });
+  assert.equal(chatPath(), "/"); // the first visit: the gateway selects the last chat
+  keepChat("old");
+  keepChat("new");
+  assert.equal(chatPath(), "/c/new");
 });

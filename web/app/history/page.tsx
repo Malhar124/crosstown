@@ -16,6 +16,7 @@ export default async function HistoryPage() {
       <Header page="History" />
       <main className="page">
         <h1>Your chats</h1>
+        <p className="note">A new chat shows here after its first question.</p>
         <History saved={await get<ChatList>("/chats")} />
       </main>
     </>
