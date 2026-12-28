@@ -73,8 +73,11 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 }
 
 /* Chat */
-.chat { position: relative; height: 100svh; display: flex; flex-direction: column; overflow: hidden; }
-.skyline { position: absolute; left: calc(var(--edge) + var(--panel) + var(--space-6)); right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; }
+.chat {
+  position: relative; height: 100svh; display: flex; flex-direction: column; overflow: hidden;
+  --width: clamp(var(--panel-min), var(--panel), 100% - var(--edge) - var(--space-6) - var(--city-min));
+}
+.skyline { position: absolute; left: calc(var(--edge) + var(--width) + var(--space-6)); right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; }
 .skyline canvas { display: block; flex: 1; min-height: 0; width: 100%; touch-action: pan-y; cursor: grab; }
 .tip {
   position: absolute; left: 0; top: 0; max-width: min(320px, 100%); padding: var(--space-2) var(--space-3);
@@ -87,10 +90,18 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 }
 .legend nav { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .panel {
-  position: relative; flex: 1; min-height: 0; width: var(--panel); margin: var(--space-6) var(--edge) var(--edge);
+  position: relative; flex: 1; min-height: 0; width: var(--width); margin: var(--space-6) var(--edge) var(--edge);
   background: var(--bg); border: var(--border-line) solid var(--line); border-radius: var(--radius-l);
   display: flex; flex-direction: column; overflow: hidden;
 }
+/* It fills the space between the panel and the city, and the short bar shows where to drag. */
+.divider {
+  position: absolute; left: calc(var(--edge) + var(--width)); width: var(--space-6);
+  top: calc(2 * var(--space-6) + var(--target)); bottom: var(--edge);
+  display: grid; place-items: center; cursor: col-resize; touch-action: none; user-select: none;
+}
+.divider::before { content: ""; width: var(--space-1); height: var(--space-12); border-radius: var(--radius-s); background: var(--frame); }
+.divider:is(:hover, :active)::before { background: var(--text); }
 .conversation {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8) var(--inset) var(--space-6);
   border-bottom: var(--border-line) solid var(--line);
@@ -220,7 +231,7 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
   .header nav { margin-left: var(--space-2); }
   .header .danger { order: 4; margin-left: auto; }
   .skyline { position: relative; left: 0; height: 120px; flex: none; margin-top: var(--space-2); order: 1; }
-  .legend { display: none; }
+  .legend, .divider { display: none; }
   .panel { width: auto; margin-top: 0; order: 2; }
   .conversation { padding-block: var(--space-6) var(--space-4); }
   /* One row is too narrow for all the values, so it becomes a small grid. */

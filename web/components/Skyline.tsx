@@ -128,7 +128,9 @@ export function Skyline(props: Props) {
       element.width = Math.round(element.clientWidth * devicePixelRatio);
       element.height = Math.round(element.clientHeight * devicePixelRatio);
       if (element.height === 0) return;
+      const { width } = view;
       view = frame(element.clientWidth, element.clientHeight);
+      city.resize(width, view.width, latest.current.chat);
       if (reduced.matches) still();
       else paint();
     };

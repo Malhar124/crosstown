@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { Chat } from "@/components/Chat";
 import { type ChatMessage, type RequestRow, type Status } from "@/lib/gateway";
@@ -17,5 +18,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
     load<{ requests: RequestRow[] }>("/requests?limit=60"),
     load<Status>("/status"),
   ]);
-  return <Chat key={id} id={id} saved={messages} requests={requests} status={status} />;
+  const width = (await cookies()).get("panel")?.value ?? "";
+  const panel = /^\d{3,4}$/.test(width) ? `${width}px` : undefined;
+  return <Chat key={id} id={id} saved={messages} requests={requests} status={status} panel={panel} />;
 }

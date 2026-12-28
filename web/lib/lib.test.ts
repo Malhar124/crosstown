@@ -184,6 +184,20 @@ test("the camera keeps the city in sight, and a new question ends a manual move"
   assert.equal(city.pan, undefined);
 });
 
+test("the city follows a new width immediately, and does not slide after it", () => {
+  const city = new City();
+  const rows = Array.from({ length: 30 }, (_, i) => row(`r${i}`, { chat_id: `c${i}` }));
+  city.update(rows, undefined, false);
+  city.settle(900, "c15");
+  const place = () => city.views.get("r15")!.x - city.camera!;
+  assert.ok(Math.abs(place() - 900 * 0.55) < 1);
+  city.resize(900, 400, "c15");
+  assert.ok(Math.abs(place() - 400 * 0.55) < 1);
+  const camera = city.camera;
+  city.step(0.033, 400, "c15");
+  assert.ok(Math.abs(city.camera! - camera!) < 0.01);
+});
+
 test("the gateway and the city have the same districts and buildings", () => {
   const python = readFileSync(new URL("../../gateway/crosstown/district.py", import.meta.url), "utf8");
   const words = python.slice(python.indexOf("WORDS:"), python.indexOf("PATTERNS"));

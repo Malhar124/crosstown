@@ -221,6 +221,11 @@ export class City {
     return Math.min(this.total - width + 40, Math.max(-40, wanted));
   }
 
+  /** The camera follows a new width immediately, so that the city does not slide after it. */
+  resize(from: number, to: number, chat: string) {
+    if (this.camera !== undefined) this.camera += this.aim(to, chat) - this.aim(from, chat);
+  }
+
   panTo(x: number) {
     this.pan = x;
   }

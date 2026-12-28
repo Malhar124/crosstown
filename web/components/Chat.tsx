@@ -2,7 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sections } from "@/lib/answer";
 import { keepChat } from "@/lib/chat";
 import {
@@ -23,6 +23,7 @@ import {
 } from "@/lib/gateway";
 import { liveBuilding } from "@/lib/skyline";
 import { Answer } from "./Answer";
+import { Divider, panelWidth } from "./Divider";
 import { Header } from "./Header";
 import { Icon } from "./Icon";
 import { Question } from "./Question";
@@ -55,9 +56,9 @@ function help(mode: Mode, { models, public: open }: Status, closed: Target[], lo
   return `${shortModel(name)}. Your question and this chat go to ${provider(name) ?? "a test model"}.`;
 }
 
-type Props = { id: string; saved: ChatMessage[]; requests: RequestRow[]; status: Status };
+type Props = { id: string; saved: ChatMessage[]; requests: RequestRow[]; status: Status; panel?: string };
 
-export function Chat({ id, saved, requests: savedRequests, status: savedStatus }: Props) {
+export function Chat({ id, saved, requests: savedRequests, status: savedStatus, panel }: Props) {
   const [requests, setRequests] = useState(savedRequests);
   const [status, setStatus] = useState(savedStatus);
   const [mode, setMode] = useState<Mode>();
@@ -65,6 +66,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   const [failedNow, setFailedNow] = useState<Target[]>([]);
   const [editing, setEditing] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const main = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
 
@@ -141,6 +143,19 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   useEffect(() => {
     if (messages.length) followEnd();
   }, [messages, busy, error, followEnd]);
+  /** A new width changes the height of all the text. The paragraph at the top of the view, or the end, stays there. */
+  const hold = () => {
+    const box = scroller.current;
+    const edge = box?.getBoundingClientRect().top ?? 0;
+    const blocks = [...(box?.querySelectorAll(".turn, .section, .markdown > *") ?? [])];
+    const block = blocks.findLast((each) => each.getBoundingClientRect().top <= edge);
+    const top = block?.getBoundingClientRect().top ?? 0;
+    const atEnd = follow.current;
+    return () => {
+      if (atEnd) followEnd();
+      else if (box && block?.isConnected) box.scrollTop += block.getBoundingClientRect().top - top;
+    };
+  };
 
   const last = messages.at(-1);
   const answer = last?.role === "assistant" ? sections(last.parts) : undefined;
@@ -198,7 +213,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   };
 
   return (
-    <div className="chat">
+    <div className="chat" style={{ "--panel": panelWidth(panel) } as CSSProperties}>
       <Skyline requests={requests} chat={id} live={live} asking={busy} models={ready} closed={closed} lost={lost} retry={retry} />
       <Header page="Chat">
         {status.dev && (
@@ -207,7 +222,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
           </button>
         )}
       </Header>
-      <main className="panel">
+      <main ref={main} className="panel">
         <h1 className="sr">Chat</h1>
         <div
           ref={scroller}
@@ -368,6 +383,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
           )}
         </form>
       </main>
+      <Divider panel={main} hold={hold} />
     </div>
   );
 }

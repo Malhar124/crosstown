@@ -42,7 +42,10 @@
   /* The left edge of the page, and the left edge in the chat panel. */
   --edge: var(--space-8);
   --inset: var(--space-8);
+  /* The width of the chat panel at the start, and the smallest widths of the panel and of the city beside it. */
   --panel: 560px;
+  --panel-min: 360px;
+  --city-min: 400px;
   --page: 1440px;
 
   --border-line: 1px;
