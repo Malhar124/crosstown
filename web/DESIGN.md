@@ -51,6 +51,7 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
   title of a page (24 px below 1100 px).
 - Goldman (`--display`) is for the logo, the titles, and the large numbers only. All other text is Chakra Petch.
 - One thing has one look: a short question and a long question use the same font and size.
+- A question shows a maximum of six lines, so that its answer is near. "Show all" is there only when text is hidden.
 - Below 18 px, use weight 500 or more. Contrast is 4.5:1 or more.
 - Code uses `--code` with slashed zeros. Normal text does not.
 - A highlight goes past the text on each side. The text stays on the left edge.

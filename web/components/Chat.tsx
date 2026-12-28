@@ -25,6 +25,7 @@ import { liveBuilding } from "@/lib/skyline";
 import { Answer } from "./Answer";
 import { Header } from "./Header";
 import { Icon } from "./Icon";
+import { Question } from "./Question";
 import { Skyline } from "./Skyline";
 
 const EXAMPLES = [
@@ -134,9 +135,12 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     return () => clearInterval(timer);
   }, [closed, busy, refresh]);
 
+  const followEnd = useCallback(() => {
+    if (follow.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, []);
   useEffect(() => {
-    if (follow.current && messages.length) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages, busy, error]);
+    if (messages.length) followEnd();
+  }, [messages, busy, error, followEnd]);
 
   const last = messages.at(-1);
   const answer = last?.role === "assistant" ? sections(last.parts) : undefined;
@@ -289,15 +293,21 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
               );
             }
             return (
-              <div key={message.id} className="turn">
-                <h2 className="question">{text}</h2>
+              <Question
+                key={message.id}
+                text={text}
+                onLong={followEnd}
+                onToggle={() => {
+                  follow.current = false;
+                }}
+              >
                 {newest && (
                   <button type="button" className="action" onClick={() => setEditing(true)}>
                     <Icon name="edit" />
                     Edit
                   </button>
                 )}
-              </div>
+              </Question>
             );
           })}
           {failed && (

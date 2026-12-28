@@ -94,18 +94,21 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 .conversation {
   flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--space-8) var(--inset) var(--space-6);
   border-bottom: var(--border-line) solid var(--line);
+  /* Without this, "Show all" can stay in place while the question grows upward, out of view. */
+  overflow-anchor: none;
 }
 .empty { font: 400 var(--text-xl)/1.18 var(--display); color: var(--router); text-wrap: balance; }
 .turn:not(:first-child) { margin-top: var(--space-12); }
 .question {
   font: 600 var(--text-l)/1.3 var(--body); color: var(--router);
-  overflow-wrap: anywhere; white-space: pre-wrap; hanging-punctuation: first;
+  overflow-wrap: anywhere; white-space: pre-wrap; scroll-margin-top: var(--space-4);
 }
+.question.short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
 .section { margin-top: var(--space-6); }
 .section h3 { font-size: inherit; font-weight: 700; margin-bottom: var(--space-2); }
 .section h3 span { font-weight: 500; }
 .notice { margin-top: var(--space-4); font-weight: 600; }
-.turn > .action, :is(.turn, .section, .failure) > .actions { margin-top: var(--space-4); }
+:is(.turn, .section, .failure) > .actions { margin-top: var(--space-4); }
 .details { margin-top: var(--space-1); color: var(--muted); font-size: var(--text-s); }
 .details summary { width: fit-content; padding: var(--space-3) 0; font-weight: 600; cursor: pointer; }
 .details dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-6); margin: var(--space-2) 0; }
