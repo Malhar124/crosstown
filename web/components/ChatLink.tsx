@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import { chatPath } from "@/lib/chat";
 
 const never = () => () => {};
 
-export function ChatLink({ current }: { current: boolean }) {
+/** Goes to the chat that was open last. The name of the app and the word "Chat" go to the same place. */
+export function ChatLink({ current, className, children }: { current: boolean; className?: string; children: ReactNode }) {
   const here = usePathname();
   const open = useSyncExternalStore(never, chatPath, () => "/");
   return (
-    <Link href={current ? here : open} prefetch={false} aria-current={current ? "page" : undefined}>
-      Chat
+    <Link href={current ? here : open} prefetch={false} className={className} aria-current={current ? "page" : undefined}>
+      {children}
     </Link>
   );
 }

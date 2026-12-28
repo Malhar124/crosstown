@@ -1,6 +1,15 @@
 # Design rules
 
-Use only the values in `app/tokens.css`. Do not add a color, font size, space, or radius without a change there.
+Use only the values in `app/tokens.css`. Do not add a color, font size, space, border, or radius without a change there.
+A test in `lib/lib.test.ts` finds each margin, padding, and border that is not a token.
+
+**Self-evident**
+- A person must see what to press, what is selected, and what occurred, without a thought. If a control needs a
+  sentence, change the control first.
+- One look has one meaning. A frame is a control. A thin line only separates.
+- Color is never the only sign. Add a line, a fill, or a word.
+- The same control stays in the same place on each page. The logo and "Chat" go to the open chat.
+- Remove words before you add them.
 
 **Layout**
 - One left edge for each page (`--edge`) and one in the chat panel (`--inset`). Align text, buttons, and tables to it.
@@ -8,7 +17,29 @@ Use only the values in `app/tokens.css`. Do not add a color, font size, space, o
 - No sideways scroll at 320 px. Correct the cause, do not hide the overflow. Only wide tables, formulas, and code can scroll.
 - Full-screen height uses `svh`.
 
+**Space**
+- The space tells what belongs together. Use the smallest space that is correct:
+
+| Space | Between |
+|---|---|
+| 4, 8 | Parts of one thing: a title and its note, a label and its field, buttons in a row |
+| 12, 16 | Inside a control, between paragraphs, between text and its buttons |
+| 24 | Groups in one part |
+| 32 | The edge of the page and of the panel, and parts of one topic |
+| 48 | Two topics, or two questions in a chat |
+
+- Put a space above an element, not below it. Then two spaces do not add up.
+
+**Borders and sizes**
+- `--border-line` (1 px, `--line`) separates rows and parts. You cannot press it.
+- `--border-frame` (2 px, `--frame`) is around each button and field. Hover makes it `--text`.
+- `--border-mark` (3 px) is the present page, the focus ring, the logo, and a quote.
+- A button is `--target` high (44 px). A field and its button are `--field` high (56 px).
+- Radius: `s` for code in text, `m` for controls and boxes, `l` for the chat panel only.
+
 **Color**
+- A yellow frame or fill is the main action of the page. A red frame disconnects, deletes, or tells an error. All other
+  frames are neutral.
 - Neutral colors use one warm hue. Change only the lightness.
 - Each model has one color: green is local, blue is small, red is medium, lilac is large. Yellow is the router. A word
   always gives the same information.
@@ -20,11 +51,12 @@ Use only the values in `app/tokens.css`. Do not add a color, font size, space, o
 - Code uses `--code` with slashed zeros. Normal text does not.
 - A highlight goes past the text on each side. The text stays on the left edge.
 - An error gives the problem and the action in words.
+- Text in a chart keeps its size on a phone. Use percentages for positions, not a `viewBox`.
 
 **Motion**
 - 24 frames each second or more. Animate only position, scale, opacity, and clip.
 - `prefers-reduced-motion` stops all motion.
-- Keep the 3 px focus ring.
+- Keep the focus ring. It is yellow and has a space around the control.
 
 **City**
 - Only real data moves or lights: no train without a question, and no building without a request.

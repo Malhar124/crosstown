@@ -9,12 +9,14 @@ export default function ErrorPage({ reset }: { reset: () => void }) {
       <p className="note">
         Start it with <code>make dev</code>, then try again.
       </p>
-      <p className="summary">
+      <div className="actions">
         <button type="button" className="outline" onClick={reset}>
           Try again
         </button>
-        <Link href="/">Go to the chat</Link>
-      </p>
+        <Link href="/" className="outline">
+          Go to the chat
+        </Link>
+      </div>
     </main>
   );
 }

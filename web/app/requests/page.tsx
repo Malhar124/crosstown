@@ -49,51 +49,53 @@ export default async function RequestsPage() {
             There are no requests. <Link href="/new">Ask the first question.</Link>
           </p>
         ) : (
-          <table className="rows requests">
-            <caption className="sr">The newest requests</caption>
-            <thead className="sr">
-              <tr>
-                <th scope="col">Time</th>
-                <th scope="col">Question</th>
-                <th scope="col">Timeline</th>
-                <th scope="col">Model</th>
-                <th scope="col">Duration</th>
-                <th scope="col">Cost</th>
-              </tr>
-            </thead>
-            <tbody>
-              {requests.map((row, i) => {
-                const [label, color] = model(row);
-                return (
-                  <tr key={row.id}>
-                    <td className="time">{time.format(row.created_at * 1000)}</td>
-                    <td className="name">
-                      {row.query ? (
-                        <Link href={`/c/${row.chat_id}`} prefetch={false}>
-                          {row.query}
-                        </Link>
-                      ) : (
-                        <span className="muted">Deleted chat</span>
-                      )}
-                    </td>
-                    <td className="bar">
-                      <div className="wipe" style={{ animationDelay: `${Math.min(i, 12) * 110}ms` }}>
-                        <Timeline attempts={row.attempts} totalMs={row.total_ms} />
-                      </div>
-                    </td>
-                    <td className={`model ${color}`}>{label}</td>
-                    <td className="num">{seconds(row.total_ms)}</td>
-                    <td className="num">{dollars(row.cost_usd)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <>
+            <p className="note">
+              Yellow is the router. A gap is the time before the first token. Blocks are the answer. A checkered end is a
+              stopped or lost answer.
+            </p>
+            <table className="rows requests">
+              <caption className="sr">The newest requests</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Time</th>
+                  <th scope="col">Question</th>
+                  <th scope="col">Timeline</th>
+                  <th scope="col">Model</th>
+                  <th scope="col" className="num">Duration</th>
+                  <th scope="col" className="num">Cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {requests.map((row, i) => {
+                  const [label, color] = model(row);
+                  return (
+                    <tr key={row.id}>
+                      <td className="time">{time.format(row.created_at * 1000)}</td>
+                      <td className="name">
+                        {row.query ? (
+                          <Link href={`/c/${row.chat_id}`} prefetch={false}>
+                            {row.query}
+                          </Link>
+                        ) : (
+                          <span className="muted">Deleted chat</span>
+                        )}
+                      </td>
+                      <td className="bar">
+                        <div className="wipe" style={{ animationDelay: `${Math.min(i, 12) * 110}ms` }}>
+                          <Timeline attempts={row.attempts} totalMs={row.total_ms} />
+                        </div>
+                      </td>
+                      <td className={`model ${color}`}>{label}</td>
+                      <td className="num">{seconds(row.total_ms)}</td>
+                      <td className="num">{dollars(row.cost_usd)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </>
         )}
-        <p className="note">
-          Yellow is the router. A gap is the time before the first token. Blocks are the answer. A checkered end is a
-          stopped or lost answer.
-        </p>
       </main>
     </>
   );

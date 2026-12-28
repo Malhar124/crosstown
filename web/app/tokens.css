@@ -4,7 +4,9 @@
   --bg: #0b0b0a;
   --far: #141312;
   --surface: #1c1b19;
+  /* A line only separates. A frame is a thing that you can press or fill, so it has a contrast of 3:1 or more. */
   --line: #34332f;
+  --frame: #6b685d;
   --muted: #cbc6b6;
   --text: #f3efe2;
   /* Meaning: one color for each model size, and yellow is the router. People with color blindness can tell them apart. */
@@ -28,17 +30,27 @@
   --text-xl: 25px;
   --text-2xl: 31px;
 
+  /* What each space tells the reader: web/DESIGN.md, "Space". */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
-  --space-11: 44px;
+  --space-12: 48px;
   /* The left edge of the page, and the left edge in the chat panel. */
-  --edge: 36px;
-  --inset: 32px;
+  --edge: var(--space-8);
+  --inset: var(--space-8);
+  --panel: 560px;
+  --page: 1440px;
+
+  --border-line: 1px;
+  --border-frame: 2px;
+  --border-mark: 3px;
+
+  /* The height of a button, and of a field with its button. */
+  --target: 44px;
+  --field: 56px;
 
   --radius-s: 4px;
   --radius-m: 10px;
@@ -48,8 +60,15 @@
 }
 @media (max-width: 1099px) {
   :root {
-    --edge: 16px;
-    --inset: 20px;
+    --edge: var(--space-4);
+    --inset: var(--space-4);
     --text-2xl: 25px;
+  }
+}
+/* A very narrow screen, or a page at 400% zoom. */
+@media (max-width: 359px) {
+  :root {
+    --edge: var(--space-2);
+    --inset: var(--space-3);
   }
 }

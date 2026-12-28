@@ -19,9 +19,11 @@ export function Header({ page, children }: { page: Page; children?: ReactNode })
   return (
     <>
       <header className="header">
-        <strong className="logo">Crosstown</strong>
+        <ChatLink current={page === "Chat"} className="logo">
+          Crosstown
+        </ChatLink>
         <nav aria-label="Pages">
-          <ChatLink current={page === "Chat"} />
+          <ChatLink current={page === "Chat"}>Chat</ChatLink>
           {PAGES.map(([name, href]) => {
             const current = name === page ? "page" : name === "Activity" && activity ? "true" : undefined;
             return (

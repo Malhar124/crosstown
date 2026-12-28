@@ -304,3 +304,13 @@ test("the notice names each provider one time", () => {
   const models = { small: "gemini/a", medium: "groq/b", large: "groq/c", local: "ollama_chat/d" };
   assert.equal(providers({ models } as unknown as Status), "Google and Groq");
 });
+
+test("the style sheet uses only the spaces and borders of the design system", () => {
+  const read = (name: string) => readFileSync(new URL(`../app/${name}`, import.meta.url), "utf8");
+  const css = read("globals.css");
+  const boxes = css.matchAll(/(?<![a-z-])(?:margin|padding|gap|border|outline)[a-z-]*: [^;}]+/g);
+  assert.deepEqual([...boxes].map(String).filter((rule) => /\dpx/.test(rule)), []);
+  const names = (text: string, pattern: RegExp) => new Set(text.match(pattern));
+  const defined = names(read("tokens.css") + css, /--[a-z0-9-]+(?=:)/g);
+  assert.deepEqual([...names(css, /(?<=var\()--[a-z0-9-]+/g)].filter((name) => !defined.has(name)), []);
+});

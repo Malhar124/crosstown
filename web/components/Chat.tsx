@@ -321,9 +321,9 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
         <fieldset className="modes" aria-describedby="mode-help">
           <legend className="sr">Model selection</legend>
           {(["auto", ...ready] as const).map((value) => (
-            <label key={value}>
+            <label key={value} className={mode === value ? (value === "auto" ? "router" : value) : undefined}>
               <input type="radio" name="mode" checked={mode === value} onChange={() => selectMode(value)} />
-              {value === "auto" ? "Auto" : LABEL[value]}
+              <span>{value === "auto" ? "Auto" : LABEL[value]}</span>
             </label>
           ))}
         </fieldset>
@@ -340,7 +340,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
             name="question"
             rows={1}
             maxLength={status.public?.max_question ?? 100_000}
-            placeholder={messages.length ? "Ask the next question" : "Ask a question"}
+            placeholder="Ask a question"
             onKeyDown={sendOnEnter}
           />
           {busy ? (
