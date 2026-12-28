@@ -7,7 +7,7 @@ from typing import Literal
 Target = Literal["local", "api"]
 Mode = Literal["auto", "local", "api"]
 
-# From `make eval-tune` on the 50 tuning queries: the best quality. It misses the limit: see the README.
+# From `make eval-tune` on the 150 tuning queries. All values from 0.05 to 0.3 give the same result.
 THRESHOLD = 0.25
 
 CODE = re.compile(
@@ -24,6 +24,20 @@ MATH = re.compile(
 )
 # A small local model often gives the wrong keys or values, although the task looks easy.
 DATA = re.compile(r"\b(?:extract|json|csv|xml|yaml)\b", re.IGNORECASE)
+# The local model is much weaker at these two. It is also weaker at explanations and comparisons, but their
+# long cloud answers cost so much that the saving would miss its target: see the README.
+WRITING = re.compile(r"\b(?:write|draft|compose)\b", re.IGNORECASE)
+ADVICE = re.compile(
+    r"\b(?:suggest|propose|recommend|advice|advise|plan|how (?:do|can|should) (?:i|we|you|an?))\b",
+    re.IGNORECASE,
+)
+SIGNS = {
+    "code": CODE,
+    "mathematics": MATH,
+    "structured data": DATA,
+    "writing": WRITING,
+    "advice": ADVICE,
+}
 LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+", re.MULTILINE)
 CLAUSE = re.compile(r"[.;?!]\s+|\b(?:and then|then|also|finally)\b", re.IGNORECASE)
 # shortcut: words only. It misses a follow-up that has none of them: "Try the cloud" corrects that.
@@ -50,7 +64,7 @@ def estimate_tokens(text: str) -> int:
 def score_query(query: str) -> tuple[float, list[str]]:
     points = 0.0
     reasons = []
-    for name, pattern in (("code", CODE), ("mathematics", MATH), ("structured data", DATA)):
+    for name, pattern in SIGNS.items():
         hits = len({m.group().strip().lower() for m in pattern.finditer(query)})
         if hits:
             points += min(0.6, 0.3 + 0.1 * (hits - 1))

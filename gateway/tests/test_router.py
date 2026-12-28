@@ -83,5 +83,27 @@ def test_data_extraction_uses_api():
     assert route('Extract the date from: "We meet on 14 March." Reply with JSON only.').target == "api"
 
 
+@pytest.mark.parametrize(
+    ("query", "reason"),
+    [
+        ("Write a birthday message for my aunt.", "writing"),
+        ("Draft a note to my neighbours about a party.", "writing"),
+        ("Suggest a gift for a person who likes maps.", "advice"),
+        ("How can I learn to swim as an adult?", "advice"),
+        ("Give me advice about my first flat.", "advice"),
+    ],
+)
+def test_writing_and_advice_use_api(query, reason):
+    result = route(query)
+    assert (result.target, result.reason) == ("api", f"Hard question: {reason}.")
+
+
+@pytest.mark.parametrize(
+    "query", ["Who wrote Hamlet?", "How do magnets work?", "Which planets have rings?", "Explain tides."]
+)
+def test_facts_and_explanations_use_the_local_model(query):
+    assert route(query).target == "local"
+
+
 def test_manual_local_wins_over_a_follow_up():
     assert route("make it faster", mode="local", after_api=True).target == "local"
