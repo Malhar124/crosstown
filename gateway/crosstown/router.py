@@ -22,6 +22,8 @@ MATH = re.compile(
     r"square root|logarithm|modulo|ratio|per hour)\b|%",
     re.IGNORECASE,
 )
+# A small local model often gives the wrong keys or values, although the task looks easy.
+DATA = re.compile(r"\b(?:extract|json|csv|xml|yaml)\b", re.IGNORECASE)
 LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+", re.MULTILINE)
 CLAUSE = re.compile(r"[.;?!]\s+|\b(?:and then|then|also|finally)\b", re.IGNORECASE)
 # shortcut: words only. It misses a follow-up that has none of them: "Try with the cloud model" corrects that.
@@ -48,7 +50,7 @@ def estimate_tokens(text: str) -> int:
 def score_query(query: str) -> tuple[float, list[str]]:
     points = 0.0
     reasons = []
-    for name, pattern in (("code", CODE), ("mathematics", MATH)):
+    for name, pattern in (("code", CODE), ("mathematics", MATH), ("structured data", DATA)):
         hits = len({m.group().strip().lower() for m in pattern.finditer(query)})
         if hits:
             points += min(0.6, 0.3 + 0.1 * (hits - 1))

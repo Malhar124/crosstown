@@ -41,6 +41,8 @@ def test_long_query_uses_api_without_a_token_count():
     [
         ("Fix this traceback", "code"),
         ("Solve 3x = 12", "mathematics"),
+        ("Extract the names from this email.", "structured data"),
+        ("List the planets as JSON.", "structured data"),
         ("Pick a city. Name it. Describe it. Rate it.", "many instructions"),
         ("word " * 100, "long input"),
     ],
@@ -75,6 +77,10 @@ def test_follow_up_to_a_cloud_answer_uses_api(query):
 @pytest.mark.parametrize("query", [EASY, "Who wrote Hamlet?", "Name three rivers in Asia."])
 def test_new_subject_after_a_cloud_answer_uses_local_model(query):
     assert route(query, after_api=True).target == "local"
+
+
+def test_data_extraction_uses_api():
+    assert route('Extract the date from: "We meet on 14 March." Reply with JSON only.').target == "api"
 
 
 def test_manual_local_wins_over_a_follow_up():

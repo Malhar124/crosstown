@@ -41,9 +41,9 @@ flowchart TD
   G -->|traces, metrics| T[Collector, Tempo, Prometheus, Grafana]
 ```
 
-**Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, many instructions,
-and long input. A score at or above the threshold goes to the cloud. A manual selection always wins. A chat that is
-too long for the local model goes to the cloud. A follow-up such as "make it faster" to a cloud answer also goes to the
+**Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, data extraction,
+many instructions, and long input. A score at or above the threshold goes to the cloud. A manual selection always wins.
+A chat that is too long for the local model goes to the cloud. A follow-up such as "make it faster" to a cloud answer also goes to the
 cloud. "Try with the cloud model" below a local answer corrects a wrong selection.
 
 **Recovery** (`recovery.py`, `breaker.py`). Each request tries one fallback, one time only.
@@ -92,6 +92,9 @@ The question: how much cost does the router save, and how much quality does it l
 The router loses no quality on mathematics, code, and facts. The loss is from two types that have few difficult words:
 open questions (router 77, cloud 99) and data extraction (router 53, cloud 100), where the local model often uses the
 wrong JSON keys. The 50 tuning queries predicted a smaller loss of 6.6 points. `make check` fails with this router.
+
+After this test, the router changed: it now sends data extraction to the cloud. The result above does not include that
+change. A fair test of it needs new test queries.
 
 To repeat the test, first move `evals/answers/`, `evals/results.json`, and `evals/review.md` to another folder. If you
 changed the router because of these results, also write new test queries.
