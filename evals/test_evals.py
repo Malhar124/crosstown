@@ -5,7 +5,7 @@ import sys
 
 import pytest
 import run
-from crosstown.models import Chunk
+from crosstown.models import Chunk, RateLimited
 from scoring import passes_tests, score
 
 
@@ -75,7 +75,10 @@ class Replies:
         self.texts = list(texts)
 
     async def stream(self, messages):
-        yield Chunk(text=self.texts.pop(0))
+        text = self.texts.pop(0)
+        if isinstance(text, Exception):
+            raise text
+        yield Chunk(text=text)
 
 
 def test_judge_asks_again_after_an_invalid_reply():
@@ -84,6 +87,13 @@ def test_judge_asks_again_after_an_invalid_reply():
     assert asyncio.run(run.rate(model, "prompt")) == (7, 9, "x")
     with pytest.raises(ValueError, match="is not from 0 to 10"):
         asyncio.run(run.rate(Replies(*['{"a": 19, "b": 9}'] * 3, good), "prompt"))
+
+
+def test_judge_waits_at_the_rate_limit():
+    model = Replies(RateLimited(0), '{"a": 7, "b": 9, "reason": "x"}')
+    assert asyncio.run(run.rate(model, "prompt")) == (7, 9, "x")
+    with pytest.raises(RateLimited):
+        asyncio.run(run.rate(Replies(*[RateLimited(0)] * 3), "prompt"))
 
 
 @pytest.fixture
