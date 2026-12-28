@@ -93,6 +93,9 @@ class LiteLLMModel:
                     output_tokens=usage and usage.completion_tokens,
                     finish=choice and choice.finish_reason,
                 )
+            # LiteLLM adds a normal end when Ollama stops in the middle. This value is only from Ollama.
+            if self.name.startswith("ollama") and response.received_finish_reason is None:
+                raise ConnectionError("The answer ended without a finish reason.")
         except RateLimitError as error:
             headers = getattr(getattr(error, "response", None), "headers", None) or {}
             raise RateLimited(parse_retry_after(headers.get("retry-after"))) from error

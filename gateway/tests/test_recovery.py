@@ -1,7 +1,10 @@
 """One test for each row of the recovery table, plus the breaker and stream details."""
 
 import asyncio
+import json
+import threading
 from contextlib import aclosing
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import litellm
 import pytest
@@ -174,3 +177,46 @@ async def test_a_rate_limit_that_litellm_wraps_is_a_rate_limit(monkeypatch):
     monkeypatch.setattr(litellm, "acompletion", completion)
     with pytest.raises(RateLimited):
         _ = [chunk async for chunk in LiteLLMModel("gemini/judge").stream(ASK)]
+
+
+@pytest.fixture
+def ollama():
+    """A small Ollama server that sends the lines in `lines`, and then closes the connection."""
+    lines = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["content-length"]))
+            self.send_response(200)
+            self.end_headers()
+            for line in lines:
+                self.wfile.write(json.dumps({"model": "m", "created_at": "", **line}).encode() + b"\n")
+
+        def do_GET(self):
+            self.send_error(404)
+
+        def log_message(self, format, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever).start()
+    yield lines, LiteLLMModel("ollama_chat/m", {"api_base": f"http://127.0.0.1:{server.server_port}"})
+    server.shutdown()
+    server.server_close()
+
+
+@pytest.mark.parametrize("reason", ["stop", "length", None])
+async def test_local_answer_that_ends_without_a_reason_is_not_complete(ollama, reason):
+    lines, model = ollama
+    lines.append({"message": {"role": "assistant", "content": "Half an ans"}, "done": False})
+    if reason:
+        end = {"done": True, "done_reason": reason, "prompt_eval_count": 3, "eval_count": 3}
+        lines.append({"message": {"role": "assistant", "content": ""}, **end})
+    text, finish = "", None
+    try:
+        async for chunk in model.stream(ASK):
+            text += chunk.text
+            finish = chunk.finish or finish
+    except ConnectionError:
+        finish = None
+    assert (text, finish) == ("Half an ans", reason)
