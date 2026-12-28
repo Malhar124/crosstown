@@ -20,6 +20,16 @@ class Config:
     local_model: str = "ollama_chat/llama3.2:3b"
     ollama_url: str = "http://127.0.0.1:11434"
     web_origin: str = "http://localhost:3000"
+    # Public mode: each visitor has their own chats, and the limits below apply.
+    # shortcut: a visitor is a cookie, so a person can delete it and start again. Only `total_day` stops them.
+    # Add a limit for each address in front of the app if somebody uses the full day limit.
+    public: bool = False
+    visitor_minute: int = 6
+    visitor_day: int = 40
+    total_day: int = 400
+    max_question: int = 8000  # characters
+    max_prompt_tokens: int = 6000  # a longer chat uses the free limits too quickly
+    keep_days: int = 30
     local_context: int = 4096
     local_output: int = 1024
     cloud_output: int = 4096

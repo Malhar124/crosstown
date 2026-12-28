@@ -56,8 +56,8 @@ flowchart TD
 **Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, data extraction,
 writing, advice, many instructions, and long input. Below the threshold, the small model answers. At or above it, the
 medium model answers. Only the highest score, 1.0, goes to the large model, because its free limit is small. This value
-is not measured yet. A manual selection always wins. A follow-up such as "make it faster" stays with the model
-of the last question, if that model is larger. "Try Medium" below an answer of the small model corrects a wrong selection.
+is not measured yet. A manual selection always wins. A follow-up such as "make it faster" stays with the model of the
+last question, if that model is larger. "Try Medium" below an answer of the small model corrects a wrong selection.
 
 **Chats.** The History page searches, opens, and deletes chats. You can copy an answer or its code, edit your last
 question, and get a new answer. A deleted chat loses all its text, but its time and cost stay in the totals. "Details"
@@ -88,6 +88,16 @@ A model that is not set up is not in the list. The local model is not in it if t
 
 The time limit applies to the first token and to each token after it. A lost network gives no error, so an answer
 would wait forever without the second use.
+
+**Public mode** (`CROSSTOWN_PUBLIC=true`). For a site with many visitors, without a login.
+
+- A random cookie separates the visitors. The database has only its hash. Without the cookie, the chats are lost.
+- One visitor can ask 6 questions a minute and 40 a day. All visitors together can ask 400 a day.
+- A question has a maximum of 8,000 characters. A long chat must start again.
+- A chat is deleted 30 days after its last question.
+- The page tells visitors that the providers can use their questions.
+
+The browser uses only the address of the web app, which forwards `/api` to the gateway. The gateway refuses other sites.
 
 **Cost.** `input tokens x input price + output tokens x output price`, at list price, although the free tier costs $0.
 The local model costs $0. This does not include electricity. The large model uses the price of the version that is not

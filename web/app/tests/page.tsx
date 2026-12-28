@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Header } from "@/components/Header";
-import { dollars, get, seconds, shortModel } from "@/lib/gateway";
+import { dollars, seconds, shortModel } from "@/lib/gateway";
+import { load } from "@/lib/server";
 
 type Policy = { quality: number; cost_usd: number; first_token_p50_ms: number; first_token_p95_ms: number; cloud_share: number };
 type Results = {
@@ -82,7 +83,7 @@ export const metadata: Metadata = {
 
 export default async function TestsPage() {
   await connection();
-  const results = await get<Results | null>("/evals");
+  const results = await load<Results | null>("/evals");
   return (
     <>
       <Header page="Tests" />

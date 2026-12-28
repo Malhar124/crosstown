@@ -169,6 +169,7 @@ def test_other_hosts_and_origins_are_refused(make):
     client = make()
     assert client.get("/status", headers={"host": "evil.example"}).status_code == 400
     response = client.get("/status", headers={"origin": "https://evil.example"})
+    assert response.status_code == 403
     assert "access-control-allow-origin" not in response.headers
 
 

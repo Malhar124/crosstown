@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 
-const gateway = process.env.NEXT_PUBLIC_GATEWAY_URL ?? "http://127.0.0.1:8000";
+const gateway = process.env.GATEWAY_URL ?? "http://127.0.0.1:8000";
 const dev = process.env.NODE_ENV === "development";
 
 // `img-src 'self'` also stops an answer that tries to send data out through an image link.
@@ -9,7 +9,7 @@ const csp = [
   `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data:",
-  `connect-src 'self' ${gateway}${dev ? " ws:" : ""}`,
+  `connect-src 'self'${dev ? " ws:" : ""}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -17,6 +17,10 @@ const csp = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // One address for the browser: the gateway needs no public port, and its cookie belongs to this site.
+  rewrites: async () => [{ source: "/api/:path*", destination: `${gateway}/:path*` }],
+  // The local model can need 60 s for its first token. The default closes the connection after 30 s.
+  experimental: { proxyTimeout: 120_000 },
   headers: async () => [
     {
       source: "/:path*",

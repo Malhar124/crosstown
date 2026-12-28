@@ -1,6 +1,8 @@
 import type { UIMessage } from "ai";
 
-export const GATEWAY = process.env.NEXT_PUBLIC_GATEWAY_URL ?? "http://127.0.0.1:8000";
+/** The browser uses the address of the web app, which forwards to the gateway. See `next.config.ts`. */
+export const GATEWAY =
+  typeof window === "undefined" ? (process.env.GATEWAY_URL ?? "http://127.0.0.1:8000") : "/api";
 const GRAFANA = process.env.NEXT_PUBLIC_GRAFANA_URL ?? "http://localhost:3001";
 
 export type Target = "local" | "small" | "medium" | "large";
@@ -68,6 +70,8 @@ export type Month = {
 export type Status = {
   dev: boolean;
   traces: boolean;
+  /** Only in public mode. */
+  public: { max_question: number; keep_days: number } | null;
   connected: boolean;
   /** The models that are set up. */
   models: Partial<Record<Target, string>>;
@@ -83,8 +87,8 @@ export type Costs = {
   days: { day: string; requests: number; cost_usd: number; largest_usd: number }[];
 };
 
-export async function get<T>(path: string): Promise<T> {
-  const response = await fetch(GATEWAY + path, { cache: "no-store" });
+export async function get<T>(path: string, headers?: HeadersInit): Promise<T> {
+  const response = await fetch(GATEWAY + path, { cache: "no-store", headers });
   if (!response.ok) throw new Error(`The gateway gave status ${response.status} for ${path}`);
   return response.json();
 }
@@ -122,6 +126,22 @@ export const shortModel = (model: string) => model.split("/").at(-1)!.replace(/:
 const PROVIDERS: Record<string, string> = { gemini: "Google", groq: "Groq", openrouter: "OpenRouter" };
 /** The company that gets the question. A local model and a fake model have none. */
 export const provider = (model: string) => PROVIDERS[model.split("/")[0]!];
+
+/** The companies that get the questions, for the notice in public mode. */
+export function providers({ models }: Status): string {
+  const names = SIZES.flatMap((size) => provider(models[size] ?? "") ?? []);
+  return new Intl.ListFormat("en").format(new Set(names));
+}
+
+/** The reason if the gateway refused the question, for example because of a limit. */
+export function refusal(error: Error | undefined): string | undefined {
+  try {
+    const { detail } = JSON.parse(error?.message ?? "");
+    return typeof detail === "string" ? detail : undefined;
+  } catch {
+    return undefined; // the gateway did not answer
+  }
+}
 
 export function traceUrl(traceId: string): string {
   const tempo = { type: "tempo", uid: "tempo" };

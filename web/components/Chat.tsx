@@ -13,6 +13,8 @@ import {
   type Mode,
   modelState,
   provider,
+  providers,
+  refusal,
   type RequestRow,
   shortModel,
   SIZES,
@@ -42,8 +44,8 @@ const transport = new DefaultChatTransport<ChatMessage>({
 });
 
 /** The text below the selection: what happens to the next question. */
-function help(mode: Mode, { models }: Status, closed: Target[], lost: boolean): string {
-  if (mode === "local") return "Your questions stay on this computer.";
+function help(mode: Mode, { models, public: open }: Status, closed: Target[], lost: boolean): string {
+  if (mode === "local") return `Your questions ${open ? "do not go to a provider" : "stay on this computer"}.`;
   if (lost) return `No cloud model is available now${models.local ? ", so the local model answers" : ""}.`;
   if (mode === "auto") return "Easy questions go to a small model. Hard ones go to a larger model.";
   if (closed.includes(mode)) return `The ${mode} model is not available now, so a different model answers.`;
@@ -133,7 +135,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
 
   useEffect(() => {
     if (follow.current && messages.length) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
-  }, [messages]);
+  }, [messages, busy, error]);
 
   const last = messages.at(-1);
   const answer = last?.role === "assistant" ? sections(last.parts) : undefined;
@@ -177,7 +179,10 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     localStorage.setItem("mode", value);
   };
   // The answer does not stop when the page closes, so tell the gateway to stop it.
-  const stopAnswer = () => fetch(`${GATEWAY}/chat/${id}/stop`, { method: "POST" }).catch(stop);
+  const stopAnswer = async () => {
+    const response = await fetch(`${GATEWAY}/chat/${id}/stop`, { method: "POST" }).catch(() => undefined);
+    if (!response?.ok) await stop();
+  };
   const setCloud = async (connected: boolean) => {
     await fetch(`${GATEWAY}/dev/cloud`, {
       method: "POST",
@@ -219,6 +224,13 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
                   </button>
                 ))}
               </div>
+              {status.public && (
+                <p className="note">
+                  This is a prototype. Do not send private data: {providers(status) || "the providers"} can use your
+                  questions to improve their products. Other visitors cannot open your chats. The site deletes a chat{" "}
+                  {status.public.keep_days} days after its last question.
+                </p>
+              )}
             </>
           )}
           {messages.map((message) => {
@@ -260,7 +272,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
                     id="edited"
                     name="edited"
                     autoFocus
-                    maxLength={100_000}
+                    maxLength={status.public?.max_question ?? 100_000}
                     defaultValue={text}
                     onKeyDown={(event) => (event.key === "Escape" ? closeEdit() : sendOnEnter(event))}
                   />
@@ -287,8 +299,8 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
           {failed && (
             <div className="failure" role="alert">
               <p>
-                {error ? "The gateway does not answer, or the connection was lost." : "No model completed the answer."}{" "}
-                Your question is safe.
+                {refusal(error) ??
+                  `${error ? "The gateway does not answer, or the connection was lost." : "No model completed the answer."} Your question is safe.`}
               </p>
               <div className="actions">
                 <button type="button" className="action" onClick={() => again()}>
@@ -327,7 +339,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
             id="question"
             name="question"
             rows={1}
-            maxLength={100_000}
+            maxLength={status.public?.max_question ?? 100_000}
             placeholder={messages.length ? "Ask the next question" : "Ask a question"}
             onKeyDown={sendOnEnter}
           />

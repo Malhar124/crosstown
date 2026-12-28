@@ -9,6 +9,8 @@ import {
   dollars,
   modelState,
   provider,
+  providers,
+  refusal,
   type RequestRow,
   shortModel,
   type Status,
@@ -229,6 +231,7 @@ test("the model name and its provider are short", () => {
 const status = (available: Status["available"], change: Partial<Status> = {}): Status => ({
   dev: false,
   traces: false,
+  public: null,
   connected: true,
   models: Object.fromEntries(Object.keys(available).map((target) => [target, "m"])),
   available,
@@ -287,4 +290,17 @@ test("the Chat link returns to the open chat, also when it has no question", () 
   keepChat("old");
   keepChat("new");
   assert.equal(chatPath(), "/c/new");
+});
+
+test("the page shows why the gateway refused a question", () => {
+  assert.equal(refusal(new Error('{"detail":"Wait one minute."}')), "Wait one minute.");
+  for (const message of ["Failed to fetch", "Internal Server Error", '{"detail":[{"msg":"bad"}]}', "null"]) {
+    assert.equal(refusal(new Error(message)), undefined);
+  }
+  assert.equal(refusal(undefined), undefined);
+});
+
+test("the notice names each provider one time", () => {
+  const models = { small: "gemini/a", medium: "groq/b", large: "groq/c", local: "ollama_chat/d" };
+  assert.equal(providers({ models } as unknown as Status), "Google and Groq");
 });

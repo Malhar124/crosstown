@@ -4,7 +4,8 @@ import { connection } from "next/server";
 import { BigNumber } from "@/components/BigNumber";
 import { Header } from "@/components/Header";
 import { Timeline } from "@/components/Timeline";
-import { dollars, get, LABEL, type Month, type RequestRow, seconds, SIZES } from "@/lib/gateway";
+import { dollars, LABEL, type Month, type RequestRow, seconds, SIZES } from "@/lib/gateway";
+import { load } from "@/lib/server";
 
 const time = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -22,7 +23,7 @@ export const metadata: Metadata = {
 
 export default async function RequestsPage() {
   await connection();
-  const { month, requests } = await get<{ month: Month; requests: RequestRow[] }>("/requests?limit=50");
+  const { month, requests } = await load<{ month: Month; requests: RequestRow[] }>("/requests?limit=50");
   return (
     <>
       <Header page="Requests" />

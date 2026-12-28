@@ -203,7 +203,7 @@ def test_old_requests_get_a_place_at_the_start(city, tmp_path):
     store = Store(str(tmp_path / "test.db"))
     for _ in range(2):
         store.place_old_requests()
-        assert [(r["chat_id"], r["district"], r["building"]) for r in store.requests(9)] == [
+        assert [(r["chat_id"], r["district"], r["building"]) for r in store.requests("", 9)] == [
             ("c3", None, None),
             ("c2", "town", "house"),
             ("c1", "beach", "hotel"),

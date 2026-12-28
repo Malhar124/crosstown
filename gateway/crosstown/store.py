@@ -35,9 +35,14 @@ CREATE TABLE IF NOT EXISTS places (
   request_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL,
   district TEXT, building TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS owners (chat_id TEXT PRIMARY KEY, visitor TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS owners_visitor ON owners (visitor);
 CREATE INDEX IF NOT EXISTS places_chat ON places (chat_id);
 CREATE INDEX IF NOT EXISTS requests_created ON requests (created_at);
 """
+
+# The visitor of the chats on your own computer. In public mode, no visitor has this name.
+LOCAL = ""
 
 # List prices in USD for one token. Add a new version when a price changes: old requests keep theirs.
 PRICE_VERSION = "2026-12-28"
@@ -74,9 +79,16 @@ class Store:
                 "INSERT OR IGNORE INTO prices VALUES (?, ?, ?, ?)",
                 [(model, PRICE_VERSION, *usd) for model, usd in PRICES.items()],
             )
-            if self.db.execute("PRAGMA user_version").fetchone()[0] < 1:
+            version = self.db.execute("PRAGMA user_version").fetchone()[0]
+            if version < 1:
                 self._rename_api_to_medium()
-                self.db.execute("PRAGMA user_version = 1")
+            if version < 2:
+                self.db.execute(
+                    """INSERT OR IGNORE INTO owners SELECT chat_id, ? FROM messages
+                    UNION SELECT chat_id, ? FROM requests""",
+                    (LOCAL, LOCAL),
+                )
+                self.db.execute("PRAGMA user_version = 2")
 
     def _rename_api_to_medium(self) -> None:
         """The first version had one cloud model with the name "api". It is the medium model now."""
@@ -108,24 +120,53 @@ class Store:
         ).fetchone()
         return Price(**row) if row else None
 
-    def latest_chat(self) -> str | None:
-        row = self.db.execute("SELECT chat_id FROM messages ORDER BY seq DESC LIMIT 1").fetchone()
+    def owner(self, chat_id: str) -> str | None:
+        """The visitor of a chat, also of a deleted one. None if the chat is new."""
+        row = self.db.execute("SELECT visitor FROM owners WHERE chat_id = ?", (chat_id,)).fetchone()
+        return row["visitor"] if row else None
+
+    def usage(self, visitor: str) -> tuple[int, int, int]:
+        """Complete requests: of this visitor in the last minute and day, and of all visitors in the day."""
+        row = self.db.execute(
+            """SELECT count(*) FILTER (WHERE visitor = :visitor AND created_at > unixepoch() - 60),
+              count(*) FILTER (WHERE visitor = :visitor), count(*)
+            FROM requests JOIN owners USING (chat_id) WHERE created_at > unixepoch() - 86400""",
+            {"visitor": visitor},
+        ).fetchone()
+        return tuple(row)
+
+    def delete_old(self, days: int) -> None:
+        """Delete the chats of visitors that have no new message for some days."""
+        rows = self.db.execute(
+            """SELECT chat_id FROM messages JOIN owners USING (chat_id) WHERE visitor != ?
+            GROUP BY chat_id HAVING max(created_at) < unixepoch() - ? * 86400""",
+            (LOCAL, days),
+        )
+        for row in rows.fetchall():
+            self.delete_chat(row["chat_id"])
+
+    def latest_chat(self, visitor: str) -> str | None:
+        row = self.db.execute(
+            """SELECT chat_id FROM messages JOIN owners USING (chat_id)
+            WHERE visitor = ? ORDER BY seq DESC LIMIT 1""",
+            (visitor,),
+        ).fetchone()
         return row["chat_id"] if row else None
 
-    def chats(self, search: str, limit: int) -> list[dict[str, Any]]:
+    def chats(self, visitor: str, search: str, limit: int) -> list[dict[str, Any]]:
         """The newest chats first. The search reads the text of questions and answers, not the metadata."""
         rows = self.db.execute(
             """SELECT chat_id AS id, max(created_at) AS updated_at,
               count(*) FILTER (WHERE role = 'user') AS questions,
               (SELECT substr(json_extract(parts, '$[0].text'), 1, 200) FROM messages
                 WHERE chat_id = m.chat_id AND role = 'user' ORDER BY seq LIMIT 1) AS title
-            FROM messages AS m
-            WHERE :search = '' OR chat_id IN (
-              SELECT chat_id FROM messages, json_each(parts) AS part
-              WHERE json_extract(part.value, '$.type') = 'text'
-                AND instr(casefold(json_extract(part.value, '$.text')), :search))
+            FROM messages AS m JOIN owners USING (chat_id)
+            WHERE visitor = :visitor AND (:search = '' OR chat_id IN (
+              SELECT chat_id FROM messages JOIN owners USING (chat_id), json_each(parts) AS part
+              WHERE visitor = :visitor AND json_extract(part.value, '$.type') = 'text'
+                AND instr(casefold(json_extract(part.value, '$.text')), :search)))
             GROUP BY chat_id ORDER BY max(seq) DESC LIMIT :limit""",
-            {"search": search.strip().casefold(), "limit": limit},
+            {"visitor": visitor, "search": search.strip().casefold(), "limit": limit},
         )
         return [dict(r) for r in rows]
 
@@ -143,9 +184,10 @@ class Store:
         )
         return [{"id": r["id"], "role": r["role"], "parts": json.loads(r["parts"])} for r in rows]
 
-    def save_question(self, chat_id: str, message_id: str, text: str) -> None:
+    def save_question(self, visitor: str, chat_id: str, message_id: str, text: str) -> None:
         """A message ID that exists is a retry or an edit: remove the answers after it."""
         with self.db:
+            self.db.execute("INSERT OR IGNORE INTO owners VALUES (?, ?)", (chat_id, visitor))
             row = self.db.execute(
                 "SELECT seq FROM messages WHERE chat_id = ? AND id = ? AND role = 'user'",
                 (chat_id, message_id),
@@ -216,34 +258,40 @@ class Store:
             for row in self.db.execute("SELECT chat_id FROM places WHERE district IS NULL").fetchall():
                 self._move(row["chat_id"], "town")
 
-    def requests(self, limit: int) -> list[dict[str, Any]]:
+    def requests(self, visitor: str, limit: int) -> list[dict[str, Any]]:
         rows = self.db.execute(
             """SELECT r.*, p.district, p.building FROM requests AS r
-            LEFT JOIN places AS p ON p.request_id = r.id ORDER BY r.created_at DESC LIMIT ?""",
-            (limit,),
+            JOIN owners AS o ON o.chat_id = r.chat_id LEFT JOIN places AS p ON p.request_id = r.id
+            WHERE o.visitor = ? ORDER BY r.created_at DESC LIMIT ?""",
+            (visitor, limit),
         )
         return [{**dict(r), "attempts": json.loads(r["attempts"])} for r in rows]
 
-    def month(self) -> dict[str, Any]:
+    def month(self, visitor: str) -> dict[str, Any]:
         rows = self.db.execute(
             """SELECT answered, count(*) AS total,
               count(*) FILTER (WHERE outcome = 'ok' AND selected != answered) AS changed,
               count(*) FILTER (WHERE outcome != 'ok') AS unfinished, sum(cost_usd) AS cost_usd
-            FROM requests WHERE strftime('%Y-%m', created_at, 'unixepoch', 'localtime')
-              = strftime('%Y-%m', 'now', 'localtime') GROUP BY answered"""
+            FROM requests JOIN owners USING (chat_id)
+            WHERE visitor = ? AND strftime('%Y-%m', created_at, 'unixepoch', 'localtime')
+              = strftime('%Y-%m', 'now', 'localtime') GROUP BY answered""",
+            (visitor,),
         ).fetchall()
         totals = {name: sum(r[name] for r in rows) for name in ("total", "changed", "unfinished", "cost_usd")}
         return {**totals, "answered": {r["answered"]: r["total"] for r in rows if r["answered"]}}
 
-    def costs(self, largest: Target, price: Price | None) -> list[dict[str, Any]]:
+    def costs(self, visitor: str, largest: Target, price: Price | None) -> list[dict[str, Any]]:
         """Cost for each of the last 30 days, and an estimate if the largest model answered every request."""
         rows = self.db.execute(
             """SELECT date(created_at, 'unixepoch', 'localtime') AS day, count(*) AS requests,
               sum(cost_usd) AS cost_usd,
               sum(CASE WHEN answered != :largest
                   THEN input_tokens * :input + output_tokens * :output ELSE cost_usd END) AS largest_usd
-            FROM requests WHERE created_at > unixepoch('now', '-30 days') GROUP BY day ORDER BY day""",
+            FROM requests JOIN owners USING (chat_id)
+            WHERE visitor = :visitor AND created_at > unixepoch('now', '-30 days')
+            GROUP BY day ORDER BY day""",
             {
+                "visitor": visitor,
                 "largest": largest,
                 "input": price.input_usd if price else 0,
                 "output": price.output_usd if price else 0,

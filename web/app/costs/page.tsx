@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { BigNumber } from "@/components/BigNumber";
 import { Header } from "@/components/Header";
-import { type Costs, dollars, get, LABEL, shortModel } from "@/lib/gateway";
+import { type Costs, dollars, LABEL, shortModel } from "@/lib/gateway";
+import { load } from "@/lib/server";
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const million = (usd: number) => `$${(usd * 1e6).toFixed(2)}`;
@@ -14,7 +15,7 @@ export const metadata: Metadata = {
 
 export default async function CostsPage() {
   await connection();
-  const { target, model, price, days } = await get<Costs>("/costs");
+  const { target, model, price, days } = await load<Costs>("/costs");
   const total = days.reduce((sum, d) => sum + d.cost_usd, 0);
   const largest = days.reduce((sum, d) => sum + d.largest_usd, 0);
   const top = Math.max(...days.map((d) => d.largest_usd), 1e-9);

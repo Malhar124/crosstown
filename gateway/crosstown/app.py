@@ -1,25 +1,28 @@
 """HTTP API. `POST /chat` sends the AI SDK UI message stream (version 1) over SSE."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
+import secrets
 import time
 import uuid
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import aclosing, asynccontextmanager
 from dataclasses import asdict, replace
+from itertools import takewhile
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import config as settings
 from .breaker import Breaker
@@ -27,13 +30,15 @@ from .district import Place, ask_model, place_in_chat
 from .models import FakeModel, LiteLLMModel, Messages, Model, Switchable, has_key
 from .recovery import Attempt, Backend, run
 from .router import SIZES, Mode, Route, Target, estimate_tokens, route
-from .store import PRICE_VERSION, Price, Store
+from .store import LOCAL, PRICE_VERSION, Price, Store
 from .telemetry import Telemetry
 
 log = logging.getLogger("crosstown")
 RESULTS = settings.ROOT / "evals" / "results.json"
 ID = r"^[A-Za-z0-9_-]{1,64}$"
 ChatId = Annotated[str, PathParam(pattern=ID)]
+COOKIE = "crosstown"
+MAX_BODY = 4_000_000  # bytes
 
 
 class TextPart(BaseModel):
@@ -61,10 +66,46 @@ class CloudSwitch(BaseModel):
     connected: bool
 
 
+def visitor_of(token: str) -> str:
+    """The database has only this hash, so a copy of it does not open the chats."""
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def get_visitor(request: Request) -> str:
+    """In public mode, the cookie is the only key to the chats."""
+    if not request.app.state.public:
+        return LOCAL
+    return visitor_of(request.cookies.get(COOKIE, ""))
+
+
+Visitor = Annotated[str, Depends(get_visitor)]
+
+
+class BodyLimit:
+    """Stops a very large request before it fills the memory."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        size = 0
+
+        async def limited() -> Message:
+            nonlocal size
+            message = await receive()
+            size += len(message.get("body", b""))
+            if size > MAX_BODY:
+                raise HTTPException(413, "The request is too large.")
+            return message
+
+        await self.app(scope, limited, send)
+
+
 class Live:
     """One running answer. It continues without a reader, and each reader gets all events from the start."""
 
-    def __init__(self, events: AsyncGenerator[str]):
+    def __init__(self, events: AsyncGenerator[str], visitor: str):
+        self.visitor = visitor
         self.events: list[str] = []
         self.changed = asyncio.Event()
         self.task = asyncio.create_task(self._collect(events))
@@ -97,7 +138,8 @@ class Live:
 
 
 def event_stream(live: Live) -> StreamingResponse:
-    headers = {"x-vercel-ai-ui-message-stream": "v1", "cache-control": "no-cache"}
+    # "no-transform": the web server must not compress the stream, because that holds the words back.
+    headers = {"x-vercel-ai-ui-message-stream": "v1", "cache-control": "no-cache, no-transform"}
     return StreamingResponse(live.read(), media_type="text/event-stream", headers=headers)
 
 
@@ -168,6 +210,8 @@ def create_app(
     results: Path = RESULTS,
 ) -> FastAPI:
     config = config or settings.load()
+    if config.public and config.dev:
+        raise SystemExit("Public mode does not permit CROSSTOWN_DEV: a visitor could disconnect the cloud.")
     store = Store(config.db)
     store.place_old_requests()
     telemetry = Telemetry()
@@ -205,13 +249,19 @@ def create_app(
     async def find_district(chat_id: str, text: str) -> None:
         store.move_chat(chat_id, await ask_model(text, config) or "town")
 
+    async def delete_old_chats() -> None:
+        while True:
+            store.delete_old(config.keep_days)
+            await asyncio.sleep(3600)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        cleaner = asyncio.create_task(delete_old_chats()) if config.public else None
         warm = None
         if models is None and "local" in ready and ready["local"].name.startswith("ollama"):
             warm = asyncio.create_task(load_local_model(config))
         yield
-        for task in (warm, *finding):
+        for task in (cleaner, warm, *finding):
             if task:
                 task.cancel()
         closing.set()
@@ -220,14 +270,26 @@ def create_app(
         telemetry.close()
         store.close()
 
-    app = FastAPI(title="Crosstown gateway", lifespan=lifespan)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=[config.web_origin, config.web_origin.replace("localhost", "127.0.0.1")],
-        allow_methods=["GET", "POST", "DELETE"],
-        allow_headers=["content-type"],
+    origin = config.web_origin.rstrip("/")
+    origins = [origin, origin.replace("localhost", "127.0.0.1")]
+    hosts = [address.split("://")[-1] for address in origins]
+
+    def only_our_site(request: Request) -> None:
+        """The web app forwards the requests of the browser, so a different site must not use it."""
+        if request.headers.get("origin", origins[0]) not in origins:
+            raise HTTPException(403, "This site cannot use the gateway.")
+        if request.headers.get("x-forwarded-host", hosts[0]) not in hosts:
+            raise HTTPException(403, "This address is not permitted. Set CROSSTOWN_WEB_ORIGIN.")
+
+    app = FastAPI(
+        title="Crosstown gateway",
+        lifespan=lifespan,
+        dependencies=[Depends(only_our_site)],
+        openapi_url=None if config.public else "/openapi.json",
     )
+    app.state.public = config.public
+    app.add_middleware(BodyLimit)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
     async def answer(
         chat: ChatRequest, decision: Route, messages: Messages, place: Place
@@ -390,17 +452,48 @@ def create_app(
     def prompt_size(messages: Messages) -> int:
         return sum(estimate_tokens(m["content"]) for m in messages)
 
+    def check_limits(visitor: str, body: ChatRequest) -> None:
+        """The free limits of the providers are for all visitors together."""
+        if len(body.message.text) > config.max_question:
+            raise HTTPException(
+                413, f"The question is too long. The limit is {config.max_question:,} characters."
+            )
+        before = takewhile(lambda message: message["id"] != body.message.id, store.messages(body.id))
+        size = prompt_size(history(list(before))) + estimate_tokens(body.message.text)
+        if size > config.max_prompt_tokens:
+            raise HTTPException(413, "This chat is too long. Start a new chat.")
+        minute, day, total = store.usage(visitor)
+        own = sum(live.visitor == visitor for live in running.values())  # the ledger does not have them yet
+        if minute + own >= config.visitor_minute:
+            raise HTTPException(429, "You asked many questions. Wait one minute, then try again.")
+        if day + own >= config.visitor_day:
+            raise HTTPException(
+                429, "You reached the limit for one day. Wait until tomorrow, then try again."
+            )
+        if total + len(running) >= config.total_day:
+            raise HTTPException(
+                429, "All visitors together reached the limit for one day. Wait until tomorrow."
+            )
+
     @app.post("/chat")
-    async def chat(body: ChatRequest) -> StreamingResponse:
+    async def chat(body: ChatRequest, request: Request, visitor: Visitor) -> StreamingResponse:
         if not body.message.text:
             raise HTTPException(422, "The question is empty.")
         if body.mode != "auto" and body.mode not in ready:
             raise HTTPException(422, f"The {body.mode} model is not set up.")
+        token = request.cookies.get(COOKIE)
+        if config.public and not token:
+            token = secrets.token_urlsafe(32)
+            visitor = visitor_of(token)
+        if store.owner(body.id) not in (None, visitor):
+            raise HTTPException(404, "This chat does not exist.")
         while live := running.get(body.id):
             await live.stop()
+        if config.public:
+            check_limits(visitor, body)  # no `await` from here to `running`, so parallel questions all count
         for task in finding:
             task.cancel()
-        store.save_question(body.id, body.message.id, body.message.text)
+        store.save_question(visitor, body.id, body.message.id, body.message.text)
         saved = store.messages(body.id)
         messages = history(saved)
         decision = route(
@@ -413,7 +506,7 @@ def create_app(
             available=ready,
         )
         place = place_question(body.id, body.message.text, first=len(saved) == 1)
-        live = running[body.id] = Live(answer(body, decision, messages, place))
+        live = running[body.id] = Live(answer(body, decision, messages, place), visitor)
 
         def done(_: asyncio.Task[None]) -> None:
             running.pop(body.id)
@@ -423,48 +516,63 @@ def create_app(
                 task.add_done_callback(finding.discard)
 
         live.task.add_done_callback(done)
-        return event_stream(live)
+        response = event_stream(live)
+        if config.public and token:
+            age = config.keep_days * 86400
+            response.set_cookie(COOKIE, token, max_age=age, httponly=True, secure=True, samesite="lax")
+        return response
 
     @app.get("/chat/{chat_id}/stream")
-    async def resume_chat(chat_id: ChatId) -> Response:
+    async def resume_chat(chat_id: ChatId, visitor: Visitor) -> Response:
         """The running answer from its start. 204 if no answer runs."""
         live = running.get(chat_id)
-        return event_stream(live) if live else Response(status_code=204)
+        return event_stream(live) if live and live.visitor == visitor else Response(status_code=204)
 
     @app.post("/chat/{chat_id}/stop", status_code=204)
-    async def stop_chat(chat_id: ChatId) -> None:
-        if live := running.get(chat_id):
+    async def stop_chat(chat_id: ChatId, visitor: Visitor) -> None:
+        if (live := running.get(chat_id)) and live.visitor == visitor:
             await live.stop()
 
     @app.get("/chats")
     async def get_chats(
-        q: Annotated[str, Query(max_length=200)] = "", limit: Annotated[int, Query(ge=1, le=1000)] = 100
+        visitor: Visitor,
+        q: Annotated[str, Query(max_length=200)] = "",
+        limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     ) -> dict[str, Any]:
-        found = store.chats(q, limit + 1)
+        found = store.chats(visitor, q, limit + 1)
         return {"chats": found[:limit], "more": len(found) > limit}
 
     @app.delete("/chats/{chat_id}", status_code=204)
-    async def delete_chat(chat_id: ChatId) -> None:
+    async def delete_chat(chat_id: ChatId, visitor: Visitor) -> None:
+        if store.owner(chat_id) != visitor:
+            return
         if live := running.get(chat_id):
             await live.stop()
         store.delete_chat(chat_id)
 
     @app.get("/chats/latest")
-    async def latest_chat() -> dict[str, str | None]:
-        return {"id": store.latest_chat()}
+    async def latest_chat(visitor: Visitor) -> dict[str, str | None]:
+        return {"id": store.latest_chat(visitor)}
 
     @app.get("/chats/{chat_id}")
-    async def get_chat(chat_id: ChatId) -> list[dict[str, Any]]:
-        return store.messages(chat_id)
+    async def get_chat(chat_id: ChatId, visitor: Visitor) -> list[dict[str, Any]]:
+        return store.messages(chat_id) if store.owner(chat_id) == visitor else []
 
     @app.get("/requests")
-    async def get_requests(limit: Annotated[int, Query(ge=1, le=200)] = 50) -> dict[str, Any]:
-        return {"month": store.month(), "requests": store.requests(limit)}
+    async def get_requests(
+        visitor: Visitor, limit: Annotated[int, Query(ge=1, le=200)] = 50
+    ) -> dict[str, Any]:
+        return {"month": store.month(visitor), "requests": store.requests(visitor, limit)}
 
     @app.get("/costs")
-    async def get_costs() -> dict[str, Any]:
+    async def get_costs(visitor: Visitor) -> dict[str, Any]:
         price, name = prices[largest], ready[largest].name
-        return {"target": largest, "model": name, "price": price, "days": store.costs(largest, price)}
+        return {
+            "target": largest,
+            "model": name,
+            "price": price,
+            "days": store.costs(visitor, largest, price),
+        }
 
     @app.get("/evals")
     def get_evals() -> dict[str, Any] | None:
@@ -474,6 +582,9 @@ def create_app(
     async def status() -> dict[str, Any]:
         return {
             "dev": config.dev,
+            "public": {"max_question": config.max_question, "keep_days": config.keep_days}
+            if config.public
+            else None,
             "traces": telemetry.exporting,
             "connected": all(switch.connected for switch in switches.values()),
             "models": {target: model.name for target, model in ready.items()},
