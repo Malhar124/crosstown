@@ -100,14 +100,16 @@ open questions (router 77, cloud 99) and data extraction (router 53, cloud 100),
 wrong JSON keys. The 50 tuning queries predicted a smaller loss of 6.6 points. `make check` fails with this router.
 
 After this test, the router changed: it now sends data extraction to the cloud. The result above does not include that
-change. A fair test of it needs new test queries.
+change. A fair test of it needs new test queries: `evals/queries.jsonl` now has 100 new ones, and the 100 used ones are
+tuning queries. The new test is not complete. On the 150 tuning queries, the loss of this router is 6.6 points (4.5 to
+8.7), all from open questions.
 
 To repeat the test, first move `evals/answers/`, `evals/results.json`, and `evals/review.md` to another folder. If you
 changed the router because of these results, also write new test queries.
 
 1. Add `GROQ_API_KEY` and `GEMINI_API_KEY` to `.env`.
 2. Run `make eval`. Each answer is saved, so a rate limit only stops it: run it again to continue.
-3. Set `THRESHOLD` in `router.py` to the value that `make eval` shows. It uses the 50 tuning queries only.
+3. Set `THRESHOLD` in `router.py` to the value that `make eval` shows. It uses the 150 tuning queries only.
 4. Run `make eval-final` one time. It uses the other 100 queries. The Tests page, below Activity, shows the result.
 5. Check 20 decisions of the judge in `evals/review.md`.
 

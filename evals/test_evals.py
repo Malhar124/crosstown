@@ -49,7 +49,8 @@ def test_model_code_runs_in_a_sandbox(tmp_path):
 def test_query_set_has_the_planned_size():
     rows = run.queries()
     tests = [q for q in rows if q["split"] == "test"]
-    assert (len(rows), len(tests)) == (150, 100)
+    assert (len(rows), len(tests)) == (250, 100)
+    assert len({q["prompt"] for q in rows}) == 250  # a test query must not be a tuning query
     assert sum(q["kind"] == "open" for q in tests) == 30
 
 

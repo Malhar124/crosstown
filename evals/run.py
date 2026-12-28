@@ -2,7 +2,7 @@
 
 collect  Get one answer from each model for each query, through the gateway. Saves each answer.
 judge    Rate the open answers with a model from a different family, in both orders.
-tune     Show each threshold on the 50 tuning queries, and name the best one.
+tune     Show each threshold on the 150 tuning queries, and name the best one.
 final    Run the 100 test queries one time. Writes results.json for the Tests page.
 check    Stop a release if the router loses more quality than the limit.
 """
@@ -95,6 +95,7 @@ def collect(targets: list[Target]) -> None:
             path = DATA / f"{target}.jsonl"
             done = {row["id"] for row in read(path)}
             todo = [q for q in queries() if q["id"] not in done]
+            total = len(done) + len(todo)
             for n, query in enumerate(todo, len(done) + 1):
                 for wait in (30, 60, 0):  # a free tier has a limit for each minute
                     result = ask(client, query, target)
@@ -105,7 +106,7 @@ def collect(targets: list[Target]) -> None:
                 else:
                     sys.exit(f"Stopped at {query['id']}: {result} Run the command again to continue.")
                 append(path, result)
-                print(f"{target} {n}/150 {query['id']} {result['total_ms'] / 1000:.1f} s", flush=True)
+                print(f"{target} {n}/{total} {query['id']} {result['total_ms'] / 1000:.1f} s", flush=True)
 
 
 # --- judge ---------------------------------------------------------------------------------------
