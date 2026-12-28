@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { markMath, sections } from "@/lib/answer";
 import { type ChatMessage, dollars, NAME, seconds, shortModel, traceUrl } from "@/lib/gateway";
+import { DISTRICTS, isDistrict } from "@/lib/skyline";
 import { CopyButton } from "./CopyButton";
 
 function CodeBlock({ children }: ComponentProps<"pre">) {
@@ -81,6 +82,14 @@ export function Answer({ message, busy, traces, children }: Props) {
                   <dl>
                     <dt>Difficulty, from 0 to 1</dt>
                     <dd>{route.score.toFixed(2)}</dd>
+                    {isDistrict(route.place?.district) && route.place.words.length > 0 && (
+                      <>
+                        <dt>Subject</dt>
+                        <dd>
+                          {DISTRICTS[route.place.district].name}, because of “{route.place.words.join("”, “")}”
+                        </dd>
+                      </>
+                    )}
                     {usage && (
                       <>
                         <dt>First word after</dt>

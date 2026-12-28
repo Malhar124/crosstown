@@ -6,7 +6,10 @@ const GRAFANA = process.env.NEXT_PUBLIC_GRAFANA_URL ?? "http://localhost:3001";
 export type Target = "local" | "api";
 export type Mode = "auto" | Target;
 
-export type RouteData = { target: Target; model: string; score: number; reason: string };
+/** `district` is null until the local model finds it. `words` are the reason for the selection. */
+export type Place = { district: string | null; building: string; words: string[] };
+/** A message from before the districts has no place. */
+export type RouteData = { target: Target; model: string; score: number; reason: string; place?: Place };
 export type NoticeData = {
   target: Target;
   kind: "failed" | "skipped" | "interrupted";
@@ -37,6 +40,7 @@ export type Attempt = {
   start_ms: number;
   first_token_ms: number | null;
   end_ms: number;
+  output_tokens: number;
 };
 export type RequestRow = {
   id: string;
@@ -49,6 +53,9 @@ export type RequestRow = {
   total_ms: number;
   cost_usd: number;
   attempts: Attempt[];
+  /** null for a deleted chat, or until the local model finds the district. */
+  district: string | null;
+  building: string | null;
 };
 export type Month = {
   total: number;
@@ -64,6 +71,8 @@ export type Status = {
   traces: boolean;
   connected: boolean;
   available: Record<Target, boolean>;
+  /** Seconds until the next call is permitted. */
+  retry_s: Record<Target, number>;
 };
 export type Costs = {
   model: string;

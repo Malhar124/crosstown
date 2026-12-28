@@ -6,6 +6,7 @@ import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, use
 import { sections } from "@/lib/answer";
 import { keepChat } from "@/lib/chat";
 import { type ChatMessage, GATEWAY, get, type Mode, type RequestRow, type Status } from "@/lib/gateway";
+import { liveBuilding } from "@/lib/skyline";
 import { Answer } from "./Answer";
 import { Header } from "./Header";
 import { Skyline } from "./Skyline";
@@ -54,10 +55,19 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
       setRequests(ledger.requests);
       setStatus(now);
       setFailedNow(false);
+      return ledger.requests;
     } catch {
       // The gateway is off. The next question shows the error with a Retry button.
     }
   }, []);
+  /** The local model can need some seconds after the answer to find the district. */
+  const refreshCity = useCallback(async () => {
+    for (let i = 0; i < 6; i++) {
+      await new Promise((resolve) => setTimeout(resolve, i ? 2000 : 300));
+      const newest = (await refresh())?.find((row) => row.chat_id === id);
+      if (!newest || newest.district) return;
+    }
+  }, [id, refresh]);
 
   const chat = useChat<ChatMessage>({
     id,
@@ -66,7 +76,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     onData: (part) => {
       if (part.type === "data-notice" && part.data.target === "api") setFailedNow(true);
     },
-    onFinish: () => void setTimeout(refresh, 300),
+    onFinish: () => void refreshCity(),
   });
   const { messages, setMessages, sendMessage, regenerate, resumeStream, stop, error } = chat;
   const busy = chat.status === "submitted" || chat.status === "streaming";
@@ -112,6 +122,8 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   const target = answer?.sections.at(-1)?.route?.target;
   const usage = answer?.usage;
   const lastQuestion = messages.findLast((message) => message.role === "user");
+  const live =
+    last && answer && liveBuilding(last, id, lastQuestion ? textOf(lastQuestion) : "", answer.sections, usage);
   const failed = loaded && !busy && (error || usage?.outcome === "failed" || last?.role === "user");
 
   /** With a message ID, the text replaces that question and its answer. */
@@ -157,7 +169,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
 
   return (
     <div className="chat">
-      <Skyline requests={requests} streaming={busy && target === "api"} lost={lost} />
+      <Skyline requests={requests} chat={id} live={live} asking={busy} lost={lost} retry={status.retry_s.api} />
       <Header page="Chat">
         {status.dev && (
           <button type="button" className="outline danger" onClick={() => setCloud(!status.connected)}>

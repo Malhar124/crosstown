@@ -103,6 +103,21 @@ async def test_three_failures_open_the_breaker_for_30_s_then_one_test_request():
     assert backends["api"].breaker.blocked() is None
 
 
+def test_wait_is_the_time_until_the_next_call():
+    clock = Clock()
+    breaker = Breaker(clock=clock)
+    breaker.failure()
+    assert breaker.wait() == 0  # one failure does not stop the calls
+    breaker.failure()
+    breaker.failure()
+    clock.now += 10
+    assert breaker.wait() == 20
+    breaker.rate_limited(45)
+    assert breaker.wait() == 45
+    clock.now += 60
+    assert breaker.wait() == 0
+
+
 async def test_only_one_test_request_at_a_time():
     api = FakeModel(error=ConnectionError())
     backends, clock = make(api)

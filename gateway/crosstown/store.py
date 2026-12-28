@@ -6,6 +6,7 @@ import time
 from dataclasses import asdict, dataclass
 from typing import Any
 
+from .district import Place, default_building, place_in_chat
 from .recovery import Attempt
 
 SCHEMA = """
@@ -29,6 +30,11 @@ CREATE TABLE IF NOT EXISTS requests (
   cost_usd REAL NOT NULL, price_version TEXT NOT NULL, trace_id TEXT NOT NULL,
   attempts TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS places (
+  request_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL,
+  district TEXT, building TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS places_chat ON places (chat_id);
 CREATE INDEX IF NOT EXISTS requests_created ON requests (created_at);
 """
 
@@ -100,6 +106,7 @@ class Store:
         """Remove all text. The ledger keeps the time and the cost, so that the totals stay correct."""
         with self.db:
             self.db.execute("DELETE FROM messages WHERE chat_id = ?", (chat_id,))
+            self.db.execute("DELETE FROM places WHERE chat_id = ?", (chat_id,))  # it shows the subject
             self.db.execute("UPDATE requests SET query = '' WHERE chat_id = ?", (chat_id,))
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
@@ -132,7 +139,7 @@ class Store:
         )
 
     def save_answer(
-        self, request: dict[str, Any], attempts: list[Attempt], parts: list[dict[str, Any]]
+        self, request: dict[str, Any], attempts: list[Attempt], parts: list[dict[str, Any]], place: Place
     ) -> None:
         """Save the answer and its ledger row together, so that they cannot disagree."""
         timings = [{k: v for k, v in asdict(a).items() if k != "text"} for a in attempts]
@@ -145,9 +152,49 @@ class Store:
                   :output_tokens, :cost_usd, :price_version, :trace_id, :attempts)""",
                 row,
             )
+            self._place(request["id"], request["chat_id"], place)
+
+    def _place(self, request_id: str, chat_id: str, place: Place) -> None:
+        self.db.execute(
+            "INSERT INTO places VALUES (?, ?, ?, ?)", (request_id, chat_id, place.district, place.building)
+        )
+        if place.district:
+            self._move(chat_id, place.district)
+
+    def _move(self, chat_id: str, district: str) -> None:
+        """All buildings of a chat are in one district. A building without a subject gets the usual shape."""
+        self.db.execute(
+            "UPDATE places SET building = iif(district IS NULL, ?, building), district = ? WHERE chat_id = ?",
+            (default_building(district), district, chat_id),
+        )
+
+    def move_chat(self, chat_id: str, district: str) -> None:
+        with self.db:
+            self._move(chat_id, district)
+
+    def district(self, chat_id: str) -> str | None:
+        row = self.db.execute("SELECT max(district) FROM places WHERE chat_id = ?", (chat_id,)).fetchone()
+        return row[0]
+
+    def place_old_requests(self) -> None:
+        """Requests from before the districts, or from a gateway that closed before it had the district."""
+        rows = self.db.execute(
+            """SELECT id, chat_id, query FROM requests
+            WHERE query != '' AND id NOT IN (SELECT request_id FROM places) ORDER BY created_at"""
+        ).fetchall()
+        with self.db:
+            for row in rows:
+                place = place_in_chat(row["query"], self.district(row["chat_id"]))
+                self._place(row["id"], row["chat_id"], place)
+            for row in self.db.execute("SELECT chat_id FROM places WHERE district IS NULL").fetchall():
+                self._move(row["chat_id"], "town")
 
     def requests(self, limit: int) -> list[dict[str, Any]]:
-        rows = self.db.execute("SELECT * FROM requests ORDER BY created_at DESC LIMIT ?", (limit,))
+        rows = self.db.execute(
+            """SELECT r.*, p.district, p.building FROM requests AS r
+            LEFT JOIN places AS p ON p.request_id = r.id ORDER BY r.created_at DESC LIMIT ?""",
+            (limit,),
+        )
         return [{**dict(r), "attempts": json.loads(r["attempts"])} for r in rows]
 
     def month(self) -> dict[str, Any]:

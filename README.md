@@ -5,7 +5,7 @@ It shows the cost and the latency live, and it continues to work when a model fa
 
 ![The cloud connection fails during an answer. The partial text stays, and the local model starts below it.](docs/connection-lost.png)
 
-The pictures use the fake models of `make demo`.
+The pictures use fake models.
 
 ## Start
 
@@ -73,8 +73,21 @@ would wait forever without the second use.
 The local model costs $0. This does not include electricity. Each request keeps its price version. A stopped answer
 has no token count from the provider, so its count is an estimate.
 
-**Skyline.** Each building is one real request. The height is its total time, from 0 s to 6 s or more. A dashed
-building did not complete. When there is no new request, the city repeats the old ones.
+**City** (`web/lib/skyline.ts`, `web/lib/draw.ts`). Each building is one of the newest 60 requests.
+
+| In the picture | Meaning |
+| --- | --- |
+| Train and signal | Your question, and the decision of the router: red is cloud, green is local |
+| Height and lit windows | The time, from 0 s to 6 s or more, and the tokens |
+| Crane | The answer runs. A crane that does not move is on an answer that did not complete |
+| Broken red tower next to a green one | The cloud answer was lost, and the local model started a new one |
+| Dashed red track | The cloud model is not available. It shows the time until the next try, if there is a limit |
+| Bright buildings | The open chat. Click a different building to open its chat |
+
+You type the question first, and its subject selects the district and the building (`district.py`). Words such as
+"Goa" and "recipe" decide immediately. If no word agrees, the local model selects the district after the answer, so
+it delays nothing and the question stays on your Mac. A chat stays in the district of its first question. The
+animation never delays an answer. A deleted chat loses its building.
 
 ![The Requests page](docs/requests.png)
 
@@ -123,6 +136,7 @@ no network and no file writes. The targets are 40% less cost and a loss of 5 poi
 
 - One user on one computer. The gateway has no login and listens only on `127.0.0.1`.
 - The router uses keywords. It can be wrong about a short question that is difficult.
+- The districts use English words. For other languages, the local model selects the district.
 - The local model is `llama3.2:3b`, which fits in 8 GB of RAM. With 16 GB, you can use `qwen3.5:4b`: run
   `ollama pull qwen3.5:4b`, set `CROSSTOWN_LOCAL_MODEL=ollama_chat/qwen3.5:4b` in `.env`, and start the app again. On 13
   open tuning queries, its quality was 87 and `llama3.2:3b` had 72. On a Mac with 8 GB, a long answer took 120 s, not

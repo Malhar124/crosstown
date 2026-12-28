@@ -25,5 +25,11 @@ Use only the values in `app/tokens.css`. Do not add a color, font size, space, o
 - `prefers-reduced-motion` stops all motion.
 - Keep the 3 px focus ring.
 
+**City**
+- Only real data moves or lights: no train without a question, and no building without a request.
+- The subject sets the shape only. Height is time, light is tokens, and color is the model.
+- A new building needs its words in `gateway/crosstown/district.py`, a name in `lib/skyline.ts`, and a shape in `lib/draw.ts`.
+- The animation follows the answer. It never delays it.
+
 **Pages**
 - Each page has its own title and description. The preview image is `app/opengraph-image.png`, 1200 x 630 px.

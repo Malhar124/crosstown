@@ -1,208 +1,282 @@
-import type { RequestRow, Target } from "./gateway.ts";
+import type { Section } from "./answer.ts";
+import type { RequestRow, Target, UsageData } from "./gateway.ts";
 
-/** The drawing always has a height of 900 units. The width follows the shape of the canvas. */
-export const HEIGHT = 900;
-const GROUND = 752;
-const STEP = 82;
-const SPEED = 15;
-const RADIUS = 104;
-/** A canvas cannot read CSS variables. A test compares these values with tokens.css. */
-export const COLOR = { bg: "#0b0b0a", api: "#ff4a2e", local: "#4fe07f", router: "#ffc92e", strike: "#cfe6ff" };
+/** The gateway selects these names: gateway/crosstown/district.py. A test compares the two lists. */
+export const DISTRICTS = {
+  beach: { name: "Beach and travel", buildings: { lighthouse: "Lighthouse", shop: "Beach shop", hotel: "Hotel" } },
+  tech: { name: "Technology", buildings: { server: "Server tower", lab: "Laboratory", factory: "Factory" } },
+  campus: { name: "Campus", buildings: { observatory: "Observatory", library: "Library", school: "School" } },
+  finance: { name: "Finance", buildings: { exchange: "Stock exchange", clock: "Clock tower", bank: "Bank" } },
+  food: { name: "Food market", buildings: { bakery: "Bakery", restaurant: "Restaurant", stalls: "Market hall" } },
+  town: { name: "Town", buildings: { hall: "Town hall", house: "Apartment house" } },
+} as const;
+export type District = keyof typeof DISTRICTS;
+export const BUILDING_NAME: Record<string, string> = Object.assign(
+  {},
+  ...Object.values(DISTRICTS).map((district) => district.buildings),
+);
+export const isDistrict = (name: unknown): name is District => typeof name === "string" && Object.hasOwn(DISTRICTS, name);
 
-export type Building = { height: number; target: Target; complete: boolean; seed: number };
+/** One model call that wrote text. */
+export type Tower = { target: Target; seconds: number; tokens: number };
+/** One request. A lost answer keeps its unfinished tower, and the next model starts a new one next to it. */
+export type Building = {
+  id: string;
+  chat: string;
+  query: string;
+  district: District;
+  kind: string;
+  complete: boolean;
+  towers: Tower[];
+};
 
-/** 70 units at 0 s to 340 units at 6 s or more. */
-export const buildingHeight = (ms: number) => 70 + 270 * Math.min(1, Math.max(0, ms / 6000));
+/** 64 units at 0 s to 300 units at 6 s or more. */
+export const towerHeight = (seconds: number) => 64 + 236 * Math.min(1, Math.max(0, seconds / 6));
+/** 40 units for a short answer to 62 units at 450 tokens or more. */
+export const towerWidth = (tokens: number) => 40 + 22 * Math.min(1, tokens / 450);
 
 export function toBuilding(row: RequestRow): Building {
-  let seed = 0;
-  for (const char of row.id) seed = (seed * 31 + char.charCodeAt(0)) % 9973;
+  const calls = row.attempts.filter((attempt) => attempt.first_token_ms !== null);
   return {
-    height: buildingHeight(row.total_ms),
-    target: row.answered ?? row.selected,
+    id: row.id,
+    chat: row.chat_id,
+    query: row.query,
+    district: isDistrict(row.district) ? row.district : "town",
+    kind: row.building ?? "house",
     complete: row.outcome === "ok",
-    seed,
+    towers: calls.length
+      ? calls.map(({ target, start_ms, end_ms, output_tokens }) => ({
+          target,
+          seconds: (calls.length > 1 ? end_ms - start_ms : row.total_ms) / 1000,
+          tokens: output_tokens,
+        }))
+      : [{ target: row.selected, seconds: row.total_ms / 1000, tokens: 0 }],
   };
 }
 
-const noise = (n: number) => {
-  const v = Math.sin(n) * 43758.5453;
-  return v - Math.floor(v);
-};
+/** The answer that runs now, before the gateway has its ledger row. The city measures its time. */
+export function liveBuilding(
+  message: { id: string },
+  chat: string,
+  query: string,
+  sections: Section[],
+  usage?: UsageData,
+): Building | undefined {
+  const routed = sections.filter((section) => section.route);
+  const route = routed[0]?.route;
+  const last = routed.at(-1);
+  if (!route || !last) return undefined;
+  return {
+    id: message.id.replace(/^msg_/, ""), // the ID of the request, so the building stays when its row comes
+    chat,
+    query,
+    district: isDistrict(route.place?.district) ? route.place.district : "town",
+    kind: route.place?.building ?? "house",
+    complete: usage?.outcome === "ok",
+    towers: routed
+      .filter((section) => section.text || section === last)
+      // The provider gives the number of tokens at the end. One token is about 4 characters.
+      .map(({ route, text }) => ({ target: route!.target, seconds: 0, tokens: Math.ceil(text.length / 4) })),
+  };
+}
 
-/** Puts real requests in the positions of the city. New requests come in at the right side. */
+export type View = {
+  building: Building;
+  /** 0 is no lot, 1 is a full lot. */
+  grow: number;
+  /** False until the train brings the question. */
+  open: boolean;
+  running: boolean;
+  /** The measured time and the drawn values of each tower. */
+  clock: number[];
+  shown: { seconds: number; tokens: number }[];
+  /** The left side of the last tower. */
+  x: number;
+};
+export type Train = { x: number; phase: "arrive" | "decide" | "go" | "stay" | "leave"; since: number; target?: Target };
+export type Lot = { district: District; x: number; width: number };
+
+const SIDE = 46;
+const GAP = 24;
+const STREET = 40;
+export const PAIR = 7;
+/** The signal of the router. The train stops in front of it. */
+export const signalX = (width: number) => Math.max(84, width * 0.17);
+const near = (from: number, to: number, seconds: number, speed: number) =>
+  Math.abs(to - from) < 0.01 ? to : from + (to - from) * (1 - Math.exp(-seconds * speed));
+
+/** The real requests in their districts, the train of the open question, and the camera. */
 export class City {
-  private slots = new Map<number, Building>();
-  private next: Building[] = [];
-  private known = new Set<string>();
-  private all: Building[] = [];
-  private turn = 0;
+  views = new Map<string, View>();
+  lots: Lot[] = [];
+  total = 0;
+  train?: Train;
+  camera?: number;
+  /** A position that the user selected. A new question removes it. */
+  pan?: number;
+  private live?: string;
+  private asking = false;
+  private started = false;
 
-  /** `rows` has the newest request first, as the gateway sends it. */
-  update(rows: RequestRow[]) {
-    const fresh = rows.filter((row) => !this.known.has(row.id)).reverse();
-    if (this.known.size > 0) this.next.push(...fresh.map(toBuilding));
-    for (const row of fresh) {
-      this.known.add(row.id);
-      this.all.push(toBuilding(row));
+  /** `rows` has the newest request first, as the gateway sends it. A deleted chat has no text and no building. */
+  update(rows: RequestRow[], live: Building | undefined, asking: boolean) {
+    if (asking && live) this.live = live.id;
+    const buildings = rows.filter((row) => row.query).map(toBuilding).reverse();
+    const known = new Set(buildings.map((building) => building.id));
+    if (live && live.id === this.live && !known.has(live.id)) buildings.push(live);
+
+    const views = new Map<string, View>();
+    for (const building of buildings) {
+      const isLive = building.id === this.live;
+      const old = this.views.get(building.id);
+      const running = isLive && asking && !known.has(building.id);
+      const view: View = old ?? {
+        building,
+        grow: this.started ? 0 : 1,
+        open: !(isLive && asking),
+        running,
+        clock: [],
+        shown: this.started ? [] : building.towers.map(({ seconds, tokens }) => ({ seconds, tokens })),
+        x: 0,
+      };
+      views.set(building.id, Object.assign(view, { building, running }));
     }
+    this.views = views;
+    if (asking && !this.asking) {
+      this.pan = undefined;
+      this.live = live?.id;
+      this.train = { x: -10, phase: "arrive", since: 0 };
+      for (const view of views.values()) view.open ||= view.building.id !== this.live;
+    }
+    this.asking = asking;
+    this.started = true;
   }
 
-  /** Fill the visible positions again, with the newest request at the right side. */
-  reset() {
-    this.slots.clear();
-    this.next = [];
+  /** The values of a tower that the ledger does not have yet come from the clock. */
+  private goal(view: View, i: number) {
+    const tower = view.building.towers[i]!;
+    return { seconds: tower.seconds || view.clock[i] || 0, tokens: tower.tokens };
   }
 
-  at(slot: number, firstVisible: number, lastVisible: number): Building | undefined {
-    if (this.all.length === 0) return undefined;
-    if (this.slots.size === 0) {
-      for (let i = lastVisible, k = this.all.length - 1; i >= firstVisible && k >= 0; i--, k--) {
-        this.slots.set(i, this.all[k]!);
+  step(seconds: number, width: number, chat: string) {
+    for (const view of this.views.values()) {
+      view.grow = Math.min(1, view.grow + seconds * 1.8);
+      const last = view.building.towers.length - 1;
+      if (view.running) view.clock[last] = (view.clock[last] ?? 0) + seconds;
+      if (!view.open) continue;
+      view.shown = view.building.towers.map((_, i) => {
+        const old = view.shown[i] ?? { seconds: 0, tokens: 0 };
+        const goal = this.goal(view, i);
+        return { seconds: near(old.seconds, goal.seconds, seconds, 6), tokens: near(old.tokens, goal.tokens, seconds, 8) };
+      });
+    }
+    this.layout();
+    const goal = this.aim(width, chat);
+    this.camera = this.camera === undefined ? goal : near(this.camera, goal, seconds, this.pan === undefined ? 4 : 9);
+    this.moveTrain(seconds, width);
+  }
+
+  /** The final picture, without motion. */
+  settle(width: number, chat: string) {
+    this.train = undefined;
+    for (const view of this.views.values()) {
+      view.grow = 1;
+      view.open = true;
+      view.shown = view.building.towers.map((_, i) => this.goal(view, i));
+    }
+    this.layout();
+    this.camera = this.aim(width, chat);
+  }
+
+  private layout() {
+    this.lots = [];
+    let x = 0;
+    for (const district of Object.keys(DISTRICTS) as District[]) {
+      const views = [...this.views.values()].filter((view) => view.building.district === district);
+      const grow = Math.max(0, ...views.map((view) => view.grow));
+      if (grow === 0) continue;
+      const start = x;
+      x += SIDE * grow;
+      for (const view of views) {
+        const widths = view.building.towers.map((_, i) => towerWidth(view.shown[i]?.tokens ?? 0));
+        const before = widths.slice(0, -1).reduce((sum, width) => sum + width + PAIR, 0);
+        view.x = x + before;
+        x += (before + widths.at(-1)! + GAP) * view.grow;
       }
-      this.turn = 0;
+      // The name needs about 9 units for each letter.
+      const width = Math.max(x - start + (SIDE - GAP) * grow, (DISTRICTS[district].name.length * 9 + 30) * grow);
+      this.lots.push({ district, x: start, width });
+      x = start + width + STREET * grow;
     }
-    if (!this.slots.has(slot) && slot > Math.max(...this.slots.keys())) {
-      // The city repeats the old requests when there is no new one.
-      this.slots.set(slot, this.next.shift() ?? this.all[this.turn++ % this.all.length]!);
+    this.total = Math.max(0, x - STREET);
+  }
+
+  /** The newest building of the open chat, but never an empty place next to the city. */
+  private aim(width: number, chat: string) {
+    const all = [...this.views.values()];
+    const focus =
+      (this.live && this.views.get(this.live)) || all.findLast((view) => view.building.chat === chat) || all.at(-1);
+    const wanted = this.pan ?? (focus ? focus.x - width * 0.55 : 0);
+    if (this.total + 80 <= width) return (this.total - width) / 2;
+    return Math.min(this.total - width + 40, Math.max(-40, wanted));
+  }
+
+  panTo(x: number) {
+    this.pan = x;
+  }
+
+  panBy(distance: number) {
+    this.pan = this.camera = (this.camera ?? 0) + distance;
+  }
+
+  private moveTrain(seconds: number, width: number) {
+    const train = this.train;
+    if (!train) return;
+    train.since += seconds;
+    const view = this.live ? this.views.get(this.live) : undefined;
+    const next = (phase: Train["phase"]) => Object.assign(train, { phase, since: 0 });
+    const stop = signalX(width) - 24;
+    if (train.phase === "arrive") {
+      train.x = Math.min(stop, train.x + seconds * Math.max(60, (stop - train.x) * 5));
+      if (train.x >= stop) next("decide");
+    } else if (train.phase === "decide") {
+      if (!view && !this.asking) next("leave"); // the gateway gave no answer
+      if (view && train.since > 0.3) next("go");
+    } else if (train.phase === "go" || train.phase === "stay") {
+      if (!view) return void next("leave");
+      const goal = view.x - (this.camera ?? 0) + 70;
+      train.x = near(train.x, goal, seconds, 5);
+      if (train.phase === "go" && (Math.abs(goal - train.x) < 8 || train.since > 1.2)) {
+        view.open = true;
+        next("stay");
+      }
+      if (train.phase === "stay" && !this.asking && train.since > 0.6) next("leave");
+    } else {
+      train.x += seconds * (140 + Math.max(0, train.x) * 0.7);
+      if (train.x > width + 130) this.train = undefined;
     }
-    for (const key of this.slots.keys()) if (key < firstVisible) this.slots.delete(key);
-    return this.slots.get(slot);
+    // The signal shows the decision only after the train stops.
+    if (view && train.phase !== "arrive" && train.phase !== "decide") train.target = view.building.towers.at(-1)!.target;
+  }
+
+  /** The building at a position of the scene, or undefined. */
+  at(x: number, height: number): Building | undefined {
+    const place = x + (this.camera ?? 0);
+    for (const view of this.views.values()) {
+      const sizes = view.shown.map((tower) => [towerWidth(tower.tokens), towerHeight(tower.seconds)] as const);
+      const main = sizes.at(-1);
+      if (!main) continue;
+      const left = view.x - sizes.slice(0, -1).reduce((sum, [width]) => sum + width + PAIR, 0);
+      const top = Math.max(...sizes.map(([, tall]) => tall)) + 30;
+      if (place >= left - 4 && place <= view.x + main[0] + 4 && height >= 0 && height <= top) return view.building;
+    }
+    return undefined;
   }
 }
 
-export type Scene = {
-  time: number;
-  /** 0 is a bright disc, 1 is a dark disc. */
-  dark: number;
-  falling: boolean;
-  /** Seconds after the lightning strike, or undefined. */
-  strike?: number;
-  still: boolean;
-};
-
-export function draw(g: CanvasRenderingContext2D, width: number, scale: number, city: City, scene: Scene) {
-  const { time: t, dark } = scene;
-  const scroll = scene.still ? 0 : t * SPEED;
-  const dx = Math.max(RADIUS + 20, width - 180);
-  const dy = 218;
-  const line = (n: number) => (g.lineWidth = Math.max(n, 1.1 / scale));
-  const seg = (a: number, b: number, x: number, y: number) => {
-    g.moveTo(a, b);
-    g.lineTo(x, y);
-  };
-
-  g.fillStyle = COLOR.bg;
-  g.fillRect(0, 0, width, HEIGHT);
-  g.lineJoin = "round";
-  g.setLineDash([]);
-
-  // The disc is the cloud model.
-  g.save();
-  g.beginPath();
-  g.arc(dx, dy, RADIUS, 0, 7);
-  g.clip();
-  g.fillStyle = COLOR.api;
-  g.globalAlpha = 1 - dark * 0.82;
-  for (let i = 0; i < 12; i++) {
-    const k = ((i * 18 + (dark > 0.5 || scene.still ? 0 : t * 9)) % 216) / 216;
-    g.fillRect(dx - RADIUS, dy - RADIUS + k * RADIUS * 2, RADIUS * 2, 2 + 13 * (1 - k));
-  }
-  g.restore();
-  g.strokeStyle = COLOR.api;
-  line(2);
-  g.globalAlpha = 1 - dark * 0.55;
-  if (dark > 0.5) g.setLineDash([4, 9]);
-  g.beginPath();
-  g.arc(dx, dy, RADIUS + 10, 0, 7);
-  g.stroke();
-  g.setLineDash([]);
-  g.globalAlpha = 1;
-
-  // One building is one request. Its height is the time that it took.
-  line(1.8);
-  let roof = GROUND;
-  const first = Math.floor(scroll / STEP);
-  const last = Math.floor((scroll + width) / STEP) - (scene.still ? 1 : 0);
-  for (let i = first; i <= last; i++) {
-    const b = city.at(i, first, last);
-    if (!b) continue;
-    const x = i * STEP - scroll;
-    const w = 54 + Math.floor(noise(b.seed * 4.7) * 22);
-    const grow = scene.still ? 1 : Math.min(1, Math.max(0, (width - x) / 210));
-    const h = b.height * (1 - (1 - grow) ** 3);
-    const y = GROUND - h;
-    if (x <= dx && x + w >= dx) roof = y;
-    g.strokeStyle = COLOR[b.target];
-    g.setLineDash(b.complete ? [] : [7, 7]);
-    g.beginPath();
-    const kind = Math.floor(noise(b.seed * 2.9) * 4);
-    if (kind === 0) {
-      g.rect(x, y, w, h);
-      if (h > 60) {
-        g.rect(x + 9, y - 16, w - 18, 16);
-        seg(x + w / 2, y - 16, x + w / 2, y - 44);
-      }
-    } else if (kind === 1) {
-      g.rect(x, y, w, h);
-      for (let q = y + 14; q < GROUND - 8; q += 14) seg(x + 8, q, x + w - 8, q);
-    } else if (kind === 2 && h > 26) {
-      g.moveTo(x, GROUND);
-      g.lineTo(x, y + 18);
-      g.lineTo(x + w * 0.45, y);
-      g.lineTo(x + w, y);
-      g.lineTo(x + w, GROUND);
-      for (let q = x + 12; q < x + w - 5; q += 12) seg(q, y + 26, q, GROUND);
-    } else {
-      g.rect(x, y, w, h);
-      for (let q = y + 12; q < GROUND - 14; q += 22)
-        for (let u = x + 9; u < x + w - 12; u += 17) g.rect(u, q, 8, 11);
-    }
-    g.stroke();
-  }
-  g.setLineDash([]);
-
-  // Tokens fall from the disc while the cloud model answers.
-  if (scene.falling) {
-    g.fillStyle = COLOR.router;
-    const start = dy + RADIUS + 22;
-    for (let i = 0; i < 9; i++) {
-      const k = scene.still ? i / 9 : (t * 0.55 + i / 9) % 1;
-      const y = start + k * (roof - start - 20);
-      g.fillRect(dx - 3 + ((i % 3) - 1) * 15, y, 6, 6 + (i % 2) * 9);
-    }
-  }
-
-  // The ground is a flat grid.
-  g.fillStyle = COLOR.bg;
-  g.fillRect(0, GROUND, width, HEIGHT - GROUND);
-  g.strokeStyle = COLOR.router;
-  line(1.5);
-  g.beginPath();
-  for (let y = GROUND; y < HEIGHT; y += 27) seg(0, y, width, y);
-  for (let x = -(scroll % 27.33); x < width; x += 27.33) seg(x, GROUND, x, HEIGHT);
-  g.stroke();
-  line(4);
-  g.beginPath();
-  seg(0, GROUND, width, GROUND);
-  g.stroke();
-
-  // One strike when the connection fails.
-  const age = scene.strike;
-  if (age !== undefined && age < 0.7 && !(age > 0.16 && age < 0.26)) {
-    g.strokeStyle = COLOR.strike;
-    line(3);
-    g.beginPath();
-    for (let b = 0; b < 3; b++) {
-      let x = dx + (b - 1) * 34;
-      let y = dy + 40;
-      g.moveTo(x, y);
-      for (let k = 1; k < 9; k++) {
-        x += (noise(b * 13 + k * 3.7 + Math.floor(age * 9)) - 0.5) * 74;
-        y += (GROUND - dy - 40) / 8;
-        g.lineTo(x, y);
-      }
-    }
-    g.stroke();
-  }
+/** 0 during the day and 1 at night. */
+export function night(hour: number): number {
+  if (hour >= 20 || hour < 5) return 1;
+  if (hour >= 7 && hour < 17) return 0;
+  return hour < 7 ? (7 - hour) / 2 : (hour - 17) / 3;
 }

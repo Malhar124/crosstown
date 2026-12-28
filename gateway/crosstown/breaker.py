@@ -24,6 +24,11 @@ class Breaker:
                 return "has a test request in progress"
         return None
 
+    def wait(self) -> float:
+        """Seconds until the next call is permitted. 0 if there is no limit now."""
+        pause = self.open_until if self.failures >= self.limit else 0.0
+        return max(0.0, self.retry_at - self.clock(), pause - self.clock())
+
     def start(self) -> None:
         self.testing = self.failures >= self.limit
 

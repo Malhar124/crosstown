@@ -3,41 +3,187 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { markMath, sections } from "./answer.ts";
 import { chatPath, keepChat } from "./chat.ts";
-import { dollars, type RequestRow } from "./gateway.ts";
-import { buildingHeight, City, COLOR } from "./skyline.ts";
+import { COLOR, SHAPE_NAMES } from "./draw.ts";
+import { type Attempt, dollars, type RequestRow, type Target, type UsageData } from "./gateway.ts";
+import { City, DISTRICTS, liveBuilding, night, toBuilding, towerHeight, towerWidth } from "./skyline.ts";
 
-const row = (id: string, total_ms: number): RequestRow => ({
+const row = (id: string, change: Partial<RequestRow> = {}): RequestRow => ({
   id,
-  total_ms,
+  total_ms: 3000,
   chat_id: "c",
   created_at: 0,
   query: "q",
   selected: "api",
-  answered: "local",
+  answered: "api",
   outcome: "ok",
   cost_usd: 0,
-  attempts: [],
+  attempts: [call("api", "ok", 0, 3000, 90)],
+  district: "tech",
+  building: "server",
+  ...change,
+});
+const call = (target: Target, outcome: Attempt["outcome"], start_ms: number, end_ms: number, output_tokens: number) => ({
+  target,
+  outcome,
+  start_ms,
+  first_token_ms: output_tokens ? start_ms + 100 : null,
+  end_ms,
+  output_tokens,
+});
+const WIDTH = 700;
+/** Runs the city for some seconds, at 30 frames each second. */
+const run = (city: City, seconds: number, chat = "c") => {
+  for (let i = 0; i < seconds * 30; i++) city.step(1 / 30, WIDTH, chat);
+};
+
+test("the height of a tower is its time, and the width is its tokens", () => {
+  assert.deepEqual([0, 6, 60].map(towerHeight), [64, 300, 300]);
+  assert.deepEqual([0, 450, 9000].map(towerWidth), [40, 62, 62]);
 });
 
-test("building height is 70 at 0 s and 340 at 6 s or more", () => {
-  assert.equal(buildingHeight(0), 70);
-  assert.equal(buildingHeight(6000), 340);
-  assert.equal(buildingHeight(60_000), 340);
+test("a lost answer keeps its tower, and the next model has its own time", () => {
+  const attempts = [call("api", "interrupted", 0, 2000, 80), call("local", "ok", 2000, 7000, 60)];
+  assert.deepEqual(toBuilding(row("r", { attempts, answered: "local", total_ms: 7000 })).towers, [
+    { target: "api", seconds: 2, tokens: 80 },
+    { target: "local", seconds: 5, tokens: 60 },
+  ]);
 });
 
-test("the newest request is at the right side, and a new one comes in next", () => {
+test("a model that wrote no text has no tower, and a request without text has one", () => {
+  const slow = [call("api", "failed", 0, 5000, 0), call("local", "ok", 5000, 6000, 10)];
+  assert.deepEqual(toBuilding(row("r", { attempts: slow, total_ms: 6000 })).towers, [
+    { target: "local", seconds: 6, tokens: 10 },
+  ]);
+  const failed = toBuilding(row("r", { attempts: slow.slice(0, 1), answered: null, outcome: "failed", total_ms: 5000 }));
+  assert.deepEqual([failed.complete, failed.towers], [false, [{ target: "api", seconds: 5, tokens: 0 }]]);
+});
+
+test("an unknown district is the town, and a deleted chat has no building", () => {
   const city = new City();
-  city.update([row("new", 6000), row("old", 0)]);
-  assert.equal(city.at(9, 0, 9)?.height, 340);
-  assert.equal(city.at(8, 0, 9)?.height, 70);
-  assert.equal(city.at(7, 0, 9), undefined);
-  city.update([row("newest", 3000), row("new", 6000), row("old", 0)]);
-  assert.equal(city.at(10, 1, 10)?.height, 205);
-  assert.equal(city.at(11, 2, 11)?.height, 70); // no new request: the city repeats
+  city.update([row("a", { district: null, building: null }), row("b", { query: "", district: null })], undefined, false);
+  assert.deepEqual([...city.views.keys()], ["a"]);
+  assert.deepEqual(toBuilding(row("a", { district: "volcano" })).district, "town");
 });
 
-test("a city with no requests is empty", () => {
-  assert.equal(new City().at(0, 0, 9), undefined);
+test("the districts do not overlap and keep their order when a new one comes", () => {
+  const city = new City();
+  const rows = [row("3", { district: "town" }), row("2", { district: "beach" }), row("1", { district: "town" })];
+  city.update(rows, undefined, false);
+  city.settle(WIDTH, "c");
+  assert.deepEqual(city.lots.map((lot) => lot.district), ["beach", "town"]);
+  city.update([row("4", { district: "campus" }), ...rows], undefined, false);
+  run(city, 2);
+  assert.deepEqual(city.lots.map((lot) => lot.district), ["beach", "campus", "town"]);
+  for (const [i, lot] of city.lots.entries()) assert.ok(i === 0 || lot.x >= city.lots[i - 1]!.x + city.lots[i - 1]!.width);
+  const inTown = ["1", "3"].map((id) => city.views.get(id)!.x);
+  assert.ok(inTown[0]! < inTown[1]!, "the oldest request is on the left");
+});
+
+test("an empty city has no camera error", () => {
+  const city = new City();
+  city.update([], undefined, false);
+  run(city, 1);
+  assert.ok(Number.isFinite(city.camera));
+  assert.equal(city.at(10, 10), undefined);
+});
+
+const place = { district: "food", building: "bakery", words: ["bread"] };
+const part = (target: Target, text: string) => ({ route: { target, model: "m", score: 0, reason: "", place }, text });
+const ok = { outcome: "ok" } as UsageData;
+
+test("the train brings the question, the tower grows, and the ledger row takes its place", () => {
+  const city = new City();
+  city.update([row("old")], undefined, false);
+  city.settle(WIDTH, "c");
+  city.update([row("old")], undefined, true); // sent, but no answer yet
+  run(city, 2);
+  assert.equal(city.train?.phase, "decide");
+  assert.equal(city.train?.target, undefined);
+
+  const live = (text: string, usage?: UsageData) => liveBuilding({ id: "msg_new" }, "c", "bread?", [part("local", text)], usage);
+  city.update([row("old")], live(""), true);
+  assert.equal(city.views.get("new")?.open, false);
+  run(city, 2);
+  const view = city.views.get("new")!;
+  assert.deepEqual([view.open, view.building.district, city.train?.target], [true, "food", "local"]);
+  city.update([row("old")], live("x".repeat(400)), true);
+  run(city, 2);
+  assert.ok(Math.abs(view.shown[0]!.tokens - 100) < 1);
+  assert.ok(Math.abs(view.shown[0]!.seconds - 4) < 0.3);
+
+  city.update([row("old")], live("x".repeat(400), ok), false); // complete, before the ledger row comes
+  assert.equal(city.views.size, 2);
+  const saved = row("new", { district: "food", building: "bakery", attempts: [call("local", "ok", 0, 3000, 120)] });
+  city.update([saved, row("old")], live("x".repeat(400), ok), false);
+  run(city, 8);
+  assert.equal(city.views.get("new"), view);
+  assert.ok(Math.abs(view.shown[0]!.tokens - 120) < 0.1 && Math.abs(view.shown[0]!.seconds - 3) < 0.1);
+  assert.equal(city.train, undefined);
+});
+
+test("an old answer from outside the ledger list is not a new building", () => {
+  const city = new City();
+  city.update([row("old")], liveBuilding({ id: "msg_x" }, "c", "q", [part("local", "a")], ok), false);
+  assert.deepEqual([...city.views.keys()], ["old"]);
+});
+
+test("a question without an answer lets the train leave", () => {
+  const city = new City();
+  city.update([], undefined, true);
+  run(city, 1);
+  city.update([], undefined, false);
+  run(city, 6);
+  assert.equal(city.train, undefined);
+});
+
+test("a second question opens the building of the first one", () => {
+  const city = new City();
+  const live = (id: string) => liveBuilding({ id: `msg_${id}` }, "c", "q", [part("local", "a")]);
+  city.update([], undefined, true);
+  city.update([], live("one"), true);
+  city.update([row("one")], undefined, false);
+  city.update([row("one")], undefined, true);
+  city.update([row("one")], live("two"), true);
+  assert.deepEqual([...city.views.values()].map((view) => view.open), [true, false]);
+});
+
+test("without motion the picture is complete immediately", () => {
+  const city = new City();
+  city.update([], undefined, true);
+  city.update([], liveBuilding({ id: "msg_new" }, "c", "q", [part("local", "x".repeat(40))], ok), true);
+  city.settle(WIDTH, "c");
+  const view = city.views.get("new")!;
+  assert.deepEqual([view.open, view.grow, view.shown[0]!.tokens, city.train], [true, 1, 10, undefined]);
+});
+
+test("the camera keeps the city in sight, and a new question ends a manual move", () => {
+  const city = new City();
+  city.update(Array.from({ length: 40 }, (_, i) => row(`${i}`)), undefined, false);
+  city.settle(WIDTH, "c");
+  city.panBy(1e6);
+  city.step(5, WIDTH, "c");
+  assert.ok(city.camera! <= city.total - WIDTH + 41);
+  city.panBy(-1e6);
+  city.step(5, WIDTH, "c");
+  assert.ok(Math.abs(city.camera! + 40) < 1);
+  const oldest = city.views.get("39")!;
+  assert.equal(city.at(oldest.x - city.camera! + 5, 20)?.id, "39");
+  city.update([row("0")], undefined, true);
+  assert.equal(city.pan, undefined);
+});
+
+test("the gateway and the city have the same districts and buildings", () => {
+  const python = readFileSync(new URL("../../gateway/crosstown/district.py", import.meta.url), "utf8");
+  const words = python.slice(python.indexOf("WORDS:"), python.indexOf("PATTERNS"));
+  const names = (indent: number) => [...words.matchAll(new RegExp(`^ {${indent}}"([a-z]+)":`, "gm"))].map((match) => match[1]);
+  assert.deepEqual(names(4), Object.keys(DISTRICTS));
+  const buildings = Object.values(DISTRICTS).flatMap((district) => Object.keys(district.buildings));
+  assert.deepEqual(names(8), buildings);
+  assert.deepEqual([...SHAPE_NAMES].sort(), buildings.sort());
+});
+
+test("the far city has more light at night", () => {
+  assert.deepEqual([0, 6, 12, 18.5, 23].map(night), [1, 0.5, 0, 0.5, 1]);
 });
 
 test("an interrupted answer has two sections", () => {

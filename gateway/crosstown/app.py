@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import aclosing, asynccontextmanager
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -22,6 +23,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config as settings
 from .breaker import Breaker
+from .district import Place, ask_model, place_in_chat
 from .models import FakeModel, LiteLLMModel, Messages, Model, Switchable
 from .recovery import NAMES, Attempt, Backend, run
 from .router import Mode, Route, Target, estimate_tokens, route
@@ -158,6 +160,7 @@ def create_app(
 ) -> FastAPI:
     config = config or settings.load()
     store = Store(config.db)
+    store.place_old_requests()
     telemetry = Telemetry()
     local = models["local"] if models else make_model(config.local_model, "local", config)
     api = models["api"] if models else make_model(config.api_model, "api", config)
@@ -172,6 +175,19 @@ def create_app(
     prices: dict[Target, Price | None] = {"local": None, "api": api_price}
 
     running: dict[str, Live] = {}
+    # The local model finds a district after the answer. A new question stops it, so it delays no answer.
+    # The evaluation turns the fallback off, and it must measure only its own calls.
+    can_ask = config.fallback and local.name.startswith("ollama")
+    finding: set[asyncio.Task[None]] = set()
+    closing = asyncio.Event()
+
+    def place_question(chat_id: str, text: str, first: bool) -> Place:
+        """The first question selects the district of the chat. Later questions select only their building."""
+        place = place_in_chat(text, None if first else store.district(chat_id))
+        return place if place.district or can_ask else replace(place, district="town")
+
+    async def find_district(chat_id: str, text: str) -> None:
+        store.move_chat(chat_id, await ask_model(text, config) or "town")
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -179,8 +195,10 @@ def create_app(
         if models is None and config.local_model.startswith("ollama"):
             warm = asyncio.create_task(load_local_model(config))
         yield
-        if warm:
-            warm.cancel()
+        for task in (warm, *finding):
+            if task:
+                task.cancel()
+        closing.set()
         for live in list(running.values()):
             await live.stop()
         telemetry.close()
@@ -195,7 +213,9 @@ def create_app(
         allow_headers=["content-type"],
     )
 
-    async def answer(chat: ChatRequest, decision: Route, messages: Messages) -> AsyncGenerator[str]:
+    async def answer(
+        chat: ChatRequest, decision: Route, messages: Messages, place: Place
+    ) -> AsyncGenerator[str]:
         request_id = uuid.uuid4().hex
         created = time.time()
         root = telemetry.tracer.start_span(
@@ -266,7 +286,7 @@ def create_app(
                     "traceId": trace_id,
                 },
             )
-            store.save_answer(row, attempts, parts)
+            store.save_answer(row, attempts, parts, place)
 
             labels = {"selected": decision.target, "answered": answered or "none", "outcome": outcome}
             telemetry.requests.add(1, labels)
@@ -301,6 +321,7 @@ def create_app(
                                 "reason": decision.reason
                                 if attempt.target == decision.target
                                 else f"The {NAMES[decision.target]} did not complete the answer.",
+                                "place": asdict(place),
                             },
                         )
                     elif kind == "delta":
@@ -361,6 +382,8 @@ def create_app(
             raise HTTPException(422, "The question is empty.")
         while live := running.get(body.id):
             await live.stop()
+        for task in finding:
+            task.cancel()
         store.save_question(body.id, body.message.id, body.message.text)
         saved = store.messages(body.id)
         messages = history(saved)
@@ -372,8 +395,17 @@ def create_app(
             threshold=config.threshold,
             after_api=used_api(saved),
         )
-        live = running[body.id] = Live(answer(body, decision, messages))
-        live.task.add_done_callback(lambda _: running.pop(body.id))
+        place = place_question(body.id, body.message.text, first=len(saved) == 1)
+        live = running[body.id] = Live(answer(body, decision, messages, place))
+
+        def done(_: asyncio.Task[None]) -> None:
+            running.pop(body.id)
+            if place.district is None and not running and not closing.is_set():
+                task = asyncio.create_task(find_district(body.id, messages[0]["content"]))
+                finding.add(task)
+                task.add_done_callback(finding.discard)
+
+        live.task.add_done_callback(done)
         return event_stream(live)
 
     @app.get("/chat/{chat_id}/stream")
@@ -427,6 +459,7 @@ def create_app(
             "traces": telemetry.exporting,
             "connected": switch.connected if switch else True,
             "available": {target: b.breaker.blocked() is None for target, b in backends.items()},
+            "retry_s": {target: round(b.breaker.wait(), 1) for target, b in backends.items()},
         }
 
     if switch:
