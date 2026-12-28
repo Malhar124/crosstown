@@ -56,6 +56,8 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode = WAL")
+        self.db.execute("PRAGMA secure_delete = ON")  # a deleted chat must not stay in the file
+        self.db.create_function("casefold", 1, str.casefold, deterministic=True)
         self.db.executescript(SCHEMA)
         with self.db:
             self.db.executemany(
@@ -77,6 +79,30 @@ class Store:
         row = self.db.execute("SELECT chat_id FROM messages ORDER BY seq DESC LIMIT 1").fetchone()
         return row["chat_id"] if row else None
 
+    def chats(self, search: str, limit: int) -> list[dict[str, Any]]:
+        """The newest chats first. The search reads the text of questions and answers, not the metadata."""
+        rows = self.db.execute(
+            """SELECT chat_id AS id, max(created_at) AS updated_at,
+              count(*) FILTER (WHERE role = 'user') AS questions,
+              (SELECT substr(json_extract(parts, '$[0].text'), 1, 200) FROM messages
+                WHERE chat_id = m.chat_id AND role = 'user' ORDER BY seq LIMIT 1) AS title
+            FROM messages AS m
+            WHERE :search = '' OR chat_id IN (
+              SELECT chat_id FROM messages, json_each(parts) AS part
+              WHERE json_extract(part.value, '$.type') = 'text'
+                AND instr(casefold(json_extract(part.value, '$.text')), :search))
+            GROUP BY chat_id ORDER BY max(seq) DESC LIMIT :limit""",
+            {"search": search.strip().casefold(), "limit": limit},
+        )
+        return [dict(r) for r in rows]
+
+    def delete_chat(self, chat_id: str) -> None:
+        """Remove all text. The ledger keeps the time and the cost, so that the totals stay correct."""
+        with self.db:
+            self.db.execute("DELETE FROM messages WHERE chat_id = ?", (chat_id,))
+            self.db.execute("UPDATE requests SET query = '' WHERE chat_id = ?", (chat_id,))
+        self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
     def messages(self, chat_id: str) -> list[dict[str, Any]]:
         rows = self.db.execute(
             "SELECT id, role, parts FROM messages WHERE chat_id = ? ORDER BY seq", (chat_id,)
@@ -84,16 +110,20 @@ class Store:
         return [{"id": r["id"], "role": r["role"], "parts": json.loads(r["parts"])} for r in rows]
 
     def save_question(self, chat_id: str, message_id: str, text: str) -> None:
-        """A message ID that exists is a retry: remove the answers after it, and keep the question."""
+        """A message ID that exists is a retry or an edit: remove the answers after it."""
         with self.db:
             row = self.db.execute(
                 "SELECT seq FROM messages WHERE chat_id = ? AND id = ? AND role = 'user'",
                 (chat_id, message_id),
             ).fetchone()
+            parts = [{"type": "text", "text": text}]
             if row:
                 self.db.execute("DELETE FROM messages WHERE chat_id = ? AND seq > ?", (chat_id, row["seq"]))
+                self.db.execute(
+                    "UPDATE messages SET parts = ? WHERE seq = ?", (json.dumps(parts), row["seq"])
+                )
             else:
-                self._add(chat_id, message_id, "user", [{"type": "text", "text": text}])
+                self._add(chat_id, message_id, "user", parts)
 
     def _add(self, chat_id: str, message_id: str, role: str, parts: list[dict[str, Any]]) -> None:
         self.db.execute(

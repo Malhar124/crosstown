@@ -279,3 +279,77 @@ def test_follow_up_still_tries_the_cloud_after_a_fallback(make):
     ask(client, mode="api")
     _, parts = ask(client, text="Make it faster", message="m2")
     assert data(parts, "route")[0]["target"] == "api"
+
+
+def test_history_lists_the_chats_with_the_newest_first(make):
+    client = make()
+    ask(client, text="What is a café?", chat="c1")
+    ask(client, text="Second question", chat="c1", message="m2")
+    ask(client, text="Name a river", chat="c2")
+    assert client.get("/chats").json()["more"] is False
+    chats = client.get("/chats").json()["chats"]
+    assert [(c["id"], c["title"], c["questions"]) for c in chats] == [
+        ("c2", "Name a river", 1),
+        ("c1", "What is a café?", 2),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "found"),
+    [("CAFÉ", ["c1"]), ("fake model", ["c2", "c1"]), ("100%", []), ("data-route", []), ("  ", ["c2", "c1"])],
+)
+def test_history_search_reads_questions_and_answers(make, text, found):
+    client = make()
+    ask(client, text="What is a café?", chat="c1")
+    ask(client, text="Name a river", chat="c2")
+    assert [c["id"] for c in client.get("/chats", params={"q": text}).json()["chats"]] == found
+
+
+def test_history_has_a_limit(make):
+    client = make()
+    for i in range(3):
+        ask(client, chat=f"c{i}")
+    result = client.get("/chats?limit=2").json()
+    assert ([c["id"] for c in result["chats"]], result["more"]) == (["c2", "c1"], True)
+
+
+def test_deleted_chat_keeps_only_the_cost(make, tmp_path):
+    client = make()
+    ask(client, text="my secret", mode="api", chat="c1")
+    ask(client, text="Name a river", chat="c2")
+    cost = client.get("/requests").json()["month"]["cost_usd"]
+    assert client.delete("/chats/c1").status_code == 204
+    assert client.get("/chats/c1").json() == []
+    assert [c["id"] for c in client.get("/chats").json()["chats"]] == ["c2"]
+    ledger = client.get("/requests").json()
+    assert [r["query"] for r in ledger["requests"]] == ["Name a river", ""]
+    assert ledger["month"]["cost_usd"] == cost
+    client.close()
+    for file in tmp_path.glob("test.db*"):
+        assert b"my secret" not in file.read_bytes()
+
+
+def test_deleted_chat_does_not_come_back_from_a_running_answer(slow):
+    client, _, _ = slow
+    start_and_leave(client)
+    assert client.delete("/chats/c1").status_code == 204
+    assert client.get("/chats/c1").json() == []
+
+
+def test_edited_question_replaces_the_text_and_the_answer(make):
+    client = make()
+    ask(client, text="Name a rivr")
+    ask(client, text="Name a river")
+    user, answer = client.get("/chats/c1").json()
+    assert user["parts"][0]["text"] == "Name a river"
+    assert answer["role"] == "assistant"
+
+
+def test_local_selection_never_uses_the_cloud(make):
+    api = FakeModel("fake-cloud")
+    client = make(api=api, local=FakeModel("fake-local", error=ConnectionError()))
+    _, parts = ask(client, mode="local")
+    assert data(parts, "usage")[0]["outcome"] == "failed"
+    assert api.calls == 0
+    ask(client, mode="auto", chat="c2")
+    assert api.calls == 1

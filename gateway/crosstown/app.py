@@ -190,7 +190,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[config.web_origin, config.web_origin.replace("localhost", "127.0.0.1")],
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["content-type"],
     )
 
@@ -207,7 +207,9 @@ def create_app(
 
         other: Target = "local" if decision.target == "api" else "api"
         fits = other == "api" or prompt_size(messages) <= local_limit
-        order: list[Target] = [decision.target, other] if config.fallback and fits else [decision.target]
+        # The user selects the local model to keep a question on this computer, so the cloud is no substitute.
+        can_change = config.fallback and fits and chat.mode != "local"
+        order: list[Target] = [decision.target, other] if can_change else [decision.target]
         too_long = "" if fits else " The chat is too long for the local model. Start a new chat."
         parts: list[dict[str, Any]] = []
         attempts: list[Attempt] = []
@@ -383,6 +385,19 @@ def create_app(
     async def stop_chat(chat_id: ChatId) -> None:
         if live := running.get(chat_id):
             await live.stop()
+
+    @app.get("/chats")
+    async def get_chats(
+        q: Annotated[str, Query(max_length=200)] = "", limit: Annotated[int, Query(ge=1, le=1000)] = 100
+    ) -> dict[str, Any]:
+        found = store.chats(q, limit + 1)
+        return {"chats": found[:limit], "more": len(found) > limit}
+
+    @app.delete("/chats/{chat_id}", status_code=204)
+    async def delete_chat(chat_id: ChatId) -> None:
+        if live := running.get(chat_id):
+            await live.stop()
+        store.delete_chat(chat_id)
 
     @app.get("/chats/latest")
     async def latest_chat() -> dict[str, str | None]:

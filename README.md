@@ -56,6 +56,7 @@ cloud. "Try with the cloud model" below a local answer corrects a wrong selectio
 | HTTP 429 | Obey `Retry-After` and use the other model until then |
 | 3 failures in sequence | Stop calls for 30 s, then send one test request |
 | Both models fail | Show an error and a Retry button, and keep the question |
+| The local model fails in a chat with the Local selection | Show an error. The question never goes to the cloud |
 | The user leaves or reloads the page | Continue the answer. The page shows it again from the start |
 | The user selects Stop, or asks again in the same chat | Cancel the model call and save the partial text |
 
