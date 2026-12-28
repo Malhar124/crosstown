@@ -11,7 +11,12 @@ from typing import Any, Protocol
 
 import anyio
 import litellm
-from litellm.exceptions import AuthenticationError, PermissionDeniedError, RateLimitError
+from litellm.exceptions import (
+    AuthenticationError,
+    MidStreamFallbackError,
+    PermissionDeniedError,
+    RateLimitError,
+)
 
 litellm.suppress_debug_info = True
 logging.getLogger("LiteLLM").setLevel(logging.WARNING)
@@ -91,6 +96,11 @@ class LiteLLMModel:
         except RateLimitError as error:
             headers = getattr(getattr(error, "response", None), "headers", None) or {}
             raise RateLimited(parse_retry_after(headers.get("retry-after"))) from error
+        except MidStreamFallbackError as error:
+            # Gemini reports a 429 here. LiteLLM does not keep its retry-after value.
+            if isinstance(error.original_exception, RateLimitError):
+                raise RateLimited(DEFAULT_RETRY_AFTER) from error
+            raise
         except (AuthenticationError, PermissionDeniedError) as error:
             raise NotAuthorized from error
         finally:

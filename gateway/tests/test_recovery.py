@@ -3,11 +3,13 @@
 import asyncio
 from contextlib import aclosing
 
+import litellm
 import pytest
 from crosstown.breaker import Breaker
 from crosstown.models import FakeModel, LiteLLMModel, NotAuthorized, RateLimited, parse_retry_after
 from crosstown.recovery import Backend, run
 from crosstown.router import Target
+from litellm.exceptions import MidStreamFallbackError, RateLimitError
 
 ASK = [{"role": "user", "content": "hello"}]
 
@@ -155,3 +157,20 @@ async def test_cancelled_test_request_does_not_block_the_model():
 )
 def test_retry_after_formats(value, seconds):
     assert parse_retry_after(value) == seconds
+
+
+async def test_a_rate_limit_that_litellm_wraps_is_a_rate_limit(monkeypatch):
+    """Gemini reports the 429 on the first read of the stream, inside another error."""
+    limit = RateLimitError("429", "gemini", "judge")
+
+    async def stream():
+        raise MidStreamFallbackError("429", "judge", "gemini", original_exception=limit)
+        yield
+
+    async def completion(**_):
+        return stream()
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(litellm, "acompletion", completion)
+    with pytest.raises(RateLimited):
+        _ = [chunk async for chunk in LiteLLMModel("gemini/judge").stream(ASK)]
