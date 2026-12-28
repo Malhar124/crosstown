@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 import litellm
-from litellm.exceptions import Timeout
+from litellm.exceptions import NotFoundError, Timeout
 
 from .breaker import Breaker
 from .models import Messages, Model, NotAuthorized, RateLimited
@@ -59,6 +59,12 @@ def explain(error: Exception, limit: float) -> str:
         return "needs a valid API key"
     if isinstance(error, EmptyAnswer):
         return "gave an empty answer"
+    if isinstance(error, NotFoundError):
+        return "is not available from its provider"
+    status = getattr(error, "status_code", None) or 0
+    if 400 <= status < 500:
+        return f"refused the question (error {status})"
+    # LiteLLM reports a lost network as 500, so these two look the same.
     return "lost its connection"
 
 
@@ -110,8 +116,9 @@ async def run(
             attempt.outcome = "ok"
             breaker.success()
         except Exception as error:
-            # Log the type only. The message can contain the prompt.
-            log.warning("%s failed: %s", backend.model.name, type(error).__name__)
+            # Log the type and the status only. The message can contain the prompt.
+            status = getattr(error, "status_code", None)
+            log.warning("%s failed: %s %s", backend.model.name, type(error).__name__, status or "")
             attempt.outcome = "failed" if attempt.first_token_ms is None else "interrupted"
             attempt.error = explain(error, backend.limit)
             if isinstance(error, RateLimited):

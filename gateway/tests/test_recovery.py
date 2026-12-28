@@ -14,7 +14,13 @@ from crosstown.config import Config
 from crosstown.models import FakeModel, LiteLLMModel, NotAuthorized, RateLimited, parse_retry_after
 from crosstown.recovery import Backend, run
 from crosstown.router import Target
-from litellm.exceptions import MidStreamFallbackError, RateLimitError
+from litellm.exceptions import (
+    BadRequestError,
+    InternalServerError,
+    MidStreamFallbackError,
+    NotFoundError,
+    RateLimitError,
+)
 
 ASK = [{"role": "user", "content": "hello"}]
 
@@ -152,6 +158,21 @@ async def test_missing_key_gives_a_clear_error_without_a_network_call(monkeypatc
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     with pytest.raises(NotAuthorized):
         await anext(LiteLLMModel("groq/openai/gpt-oss-120b").stream(ASK))
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (NotFoundError("", "x", "gemini"), "is not available from its provider"),
+        (BadRequestError("", "x", "gemini"), "refused the question (error 400)"),
+        (InternalServerError("", "x", "groq"), "lost its connection"),
+        (ConnectionError(), "lost its connection"),
+    ],
+)
+async def test_error_message_tells_the_real_cause(error, message, caplog):
+    backends, _ = make(FakeModel(error=error))
+    assert (await ask(backends))[0].error == message
+    assert str(getattr(error, "status_code", "")) in caplog.text
 
 
 async def test_empty_answer_starts_the_fallback():
