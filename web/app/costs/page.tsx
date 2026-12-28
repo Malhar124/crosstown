@@ -20,9 +20,9 @@ export default async function CostsPage() {
   const largest = days.reduce((sum, d) => sum + d.largest_usd, 0);
   const saving = largest && Math.round((1 - total / largest) * 100);
   const top = Math.max(...days.map((d) => d.largest_usd), 1e-9);
-  const width = 900;
-  const step = width / Math.max(days.length, 8);
-  const bar = Math.min(28, step / 2 - 4);
+  // Widths are a percentage of the chart, so that the text keeps its size on a phone.
+  const step = 100 / Math.max(days.length, 8);
+  const bar = Math.min(3, step * 0.36);
   return (
     <>
       <Header page="Costs" />
@@ -34,7 +34,7 @@ export default async function CostsPage() {
           {largest > 0 && (
             <p>
               {dollars(largest)} if the {target} model answered everything:{" "}
-              {saving < 0 ? <span>{-saving}% more with the router</span> : <span className="local">{saving}% saved</span>}
+              {saving < 0 ? `${-saving}% more with the router` : `${saving}% saved`}
             </p>
           )}
         </div>
@@ -52,22 +52,22 @@ export default async function CostsPage() {
                 Estimate with the {target} model only
               </span>
             </p>
-            <svg className="chart" viewBox={`0 0 ${width} 250`} role="img" aria-label="Cost for each day. The table below has the values.">
-              <path d={`M0 210H${width}`} stroke="var(--router)" strokeWidth="2" />
+            <svg className="chart" height="250" role="img" aria-label="Cost for each day. The table below has the values.">
+              <line x2="100%" y1="210" y2="210" stroke="var(--router)" strokeWidth="2" />
               {days.map((d, i) => {
-                const x = i * step + 4;
+                const x = i * step;
                 const real = (d.cost_usd / top) * 180;
                 const estimate = (d.largest_usd / top) * 180;
                 return (
                   <g key={d.day}>
-                    <rect className="mark" x={x} y={209 - real} width={bar} height={real} fill="var(--router)">
+                    <rect className="mark" x={`${x}%`} y={209 - real} width={`${bar}%`} height={real} fill="var(--router)">
                       <title>{`${d.day}: ${dollars(d.cost_usd)} with the router`}</title>
                     </rect>
-                    <rect className="mark" x={x + bar + 3} y={209 - estimate} width={bar} height={estimate} fill="var(--bg)" stroke={`var(--${target})`} strokeWidth="2">
+                    <rect className="mark" x={`${x + bar + 0.3}%`} y={209 - estimate} width={`${bar}%`} height={estimate} fill="var(--bg)" stroke={`var(--${target})`} strokeWidth="2">
                       <title>{`${d.day}: ${dollars(d.largest_usd)} with the ${target} model only`}</title>
                     </rect>
-                    {(days.length <= 10 || i % 5 === 0) && (
-                      <text x={x} y="236">
+                    {i % (days.length <= 10 ? 2 : 5) === 0 && (
+                      <text x={`${x}%`} y="236">
                         {day.format(new Date(d.day))}
                       </text>
                     )}

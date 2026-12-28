@@ -26,33 +26,42 @@ const ROWS = [
 function Chart({ results }: { results: Results }) {
   const points = [...results.curve.map((c) => c.quality), ...ROWS.map(([key]) => results.policies[key].quality)];
   const low = Math.max(0, Math.floor(Math.min(...points) / 10) * 10 - 10);
-  const top = Math.max(results.policies.medium.cost_usd, 1e-9) * 1.1;
-  const x = (usd: number) => 60 + (usd / top) * 780;
+  const top = Math.max(results.policies.medium.cost_usd, 1e-9) * 1.2;
+  // Positions are a percentage of the chart, so that the text keeps its size on a phone.
+  const x = (usd: number) => `${3 + (usd / top) * 97}%`;
   const y = (quality: number) => 20 + ((100 - quality) / (100 - low)) * 300;
   const ticks = Array.from({ length: (100 - low) / 10 + 1 }, (_, i) => low + i * 10);
   return (
-    <svg className="chart" viewBox="0 0 900 375" role="img" aria-label="Quality and cost for each policy. The table below has the values.">
+    <svg className="chart" height="375" role="img" aria-label="Quality and cost for each policy. The table below has the values.">
       {ticks.map((q) => (
         <g key={q}>
-          <path d={`M60 ${y(q)}H860`} stroke="var(--line)" />
-          <text x="48" y={y(q) + 5} textAnchor="end">
+          <line x2="100%" y1={y(q)} y2={y(q)} stroke="var(--line)" />
+          <text x="100%" y={y(q) - 6} textAnchor="end">
             {q}
           </text>
         </g>
       ))}
-      <text x="60" y="362">
+      <text x={x(0)} y="362" textAnchor="middle">
         $0
       </text>
-      <text x="860" y="362" textAnchor="end">
+      <text x="100%" y="362" textAnchor="end">
         Cost of {results.queries} queries: {dollars(top)}
       </text>
-      <polyline
-        points={results.curve.map((c) => `${x(c.cost_usd)},${y(c.quality)}`).join(" ")}
-        fill="none"
-        stroke="var(--router)"
-        strokeWidth="2"
-        strokeDasharray="4 5"
-      />
+      {results.curve.map((c, i) => {
+        const from = results.curve[i - 1];
+        return from && (
+          <line
+            key={c.threshold}
+            x1={x(from.cost_usd)}
+            y1={y(from.quality)}
+            x2={x(c.cost_usd)}
+            y2={y(c.quality)}
+            stroke="var(--router)"
+            strokeWidth="2"
+            strokeDasharray="4 5"
+          />
+        );
+      })}
       {results.curve.map((c) => (
         <circle key={c.threshold} className="mark" cx={x(c.cost_usd)} cy={y(c.quality)} r="5" fill="var(--bg)" stroke="var(--router)" strokeWidth="2">
           <title>{`Threshold ${c.threshold}: quality ${c.quality.toFixed(1)}, ${dollars(c.cost_usd)}`}</title>
@@ -60,13 +69,13 @@ function Chart({ results }: { results: Results }) {
       ))}
       {ROWS.map(([key, label, color]) => {
         const p = results.policies[key];
-        const right = x(p.cost_usd) > 700;
+        const right = p.cost_usd > top * 0.7;
         return (
           <g key={key}>
             <circle className="mark" cx={x(p.cost_usd)} cy={y(p.quality)} r="10" fill={color} stroke="var(--bg)" strokeWidth="2">
               <title>{`${label}: quality ${p.quality.toFixed(1)}, ${dollars(p.cost_usd)}`}</title>
             </circle>
-            <text className="label" x={x(p.cost_usd) + (right ? -16 : 16)} y={y(p.quality) + (key === "router" ? 26 : -14)} textAnchor={right ? "end" : "start"}>
+            <text className="label" x={x(p.cost_usd)} dx={right ? -16 : 16} y={y(p.quality) + 26} textAnchor={right ? "end" : "start"}>
               {label}
             </text>
           </g>
