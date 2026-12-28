@@ -75,8 +75,10 @@ building did not complete. When there is no new request, the city repeats the ol
 
 The question: how much cost does the router save, and how much quality does it lose?
 
-There are **no published results yet**. The harness and the 150 queries are complete, but the cloud answers and the
-ratings need API keys. The default threshold of 0.4 is a first value, not a tuned one.
+There is **no final result yet**. On the 50 tuning queries, **no threshold meets the quality target**. The best one,
+0.25, costs 72% less than the cloud model alone, but loses 6.6 quality points (95% confidence interval: 3.0 to 10.2).
+Most of the loss is from open questions: the local model gets 72 of 100 and the cloud model gets 98, but the router
+finds few difficult words in them. The final test on the other 100 queries did not run.
 
 1. Add `GROQ_API_KEY` and `GEMINI_API_KEY` to `.env`.
 2. Run `make eval`. Each answer is saved, so a rate limit only stops it: run it again to continue.

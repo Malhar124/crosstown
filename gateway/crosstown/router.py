@@ -7,8 +7,8 @@ from typing import Literal
 Target = Literal["local", "api"]
 Mode = Literal["auto", "local", "api"]
 
-# shortcut: set by hand, not from data. Run `make eval-tune` after the API answers exist, then update it.
-THRESHOLD = 0.4
+# From `make eval-tune` on the 50 tuning queries: the best quality, but the loss is 6.6 points (limit 5).
+THRESHOLD = 0.25
 
 CODE = re.compile(
     r"```|\b(?:python|javascript|typescript|java|rust|golang|sql|bash|regex|css|html|def|class|function|"
