@@ -1,0 +1,145 @@
+{
+  "created": "2026-12-28",
+  "queries": 100,
+  "models": {
+    "local": "ollama_chat/llama3.2:3b",
+    "api": "groq/openai/gpt-oss-120b",
+    "judge": "gemini/gemini-3.5-flash-lite"
+  },
+  "threshold": 0.25,
+  "policies": {
+    "router": {
+      "quality": 85.0,
+      "cost_usd": 0.010464900000000001,
+      "first_token_p50_ms": 370.5,
+      "first_token_p95_ms": 510.2,
+      "api_share": 0.36
+    },
+    "local": {
+      "quality": 77.15,
+      "cost_usd": 0.0,
+      "first_token_p50_ms": 355.5,
+      "first_token_p95_ms": 514.7,
+      "api_share": 0.0
+    },
+    "api": {
+      "quality": 99.6,
+      "cost_usd": 0.03868575,
+      "first_token_p50_ms": 417.5,
+      "first_token_p95_ms": 560.65,
+      "api_share": 1.0
+    }
+  },
+  "saving": 0.7294895407223589,
+  "loss": {
+    "points": 14.6,
+    "low": 9.048099293526093,
+    "high": 20.151900706473906
+  },
+  "curve": [
+    {
+      "threshold": 0.05,
+      "quality": 87.0,
+      "cost_usd": 0.0107682
+    },
+    {
+      "threshold": 0.1,
+      "quality": 87.0,
+      "cost_usd": 0.0107682
+    },
+    {
+      "threshold": 0.15,
+      "quality": 87.0,
+      "cost_usd": 0.0107682
+    },
+    {
+      "threshold": 0.2,
+      "quality": 87.0,
+      "cost_usd": 0.0107682
+    },
+    {
+      "threshold": 0.25,
+      "quality": 85.0,
+      "cost_usd": 0.010464900000000001
+    },
+    {
+      "threshold": 0.3,
+      "quality": 85.0,
+      "cost_usd": 0.010464900000000001
+    },
+    {
+      "threshold": 0.35,
+      "quality": 82.0,
+      "cost_usd": 0.0059358
+    },
+    {
+      "threshold": 0.4,
+      "quality": 82.0,
+      "cost_usd": 0.0059358
+    },
+    {
+      "threshold": 0.45,
+      "quality": 78.15,
+      "cost_usd": 0.00153345
+    },
+    {
+      "threshold": 0.5,
+      "quality": 78.15,
+      "cost_usd": 0.00153345
+    },
+    {
+      "threshold": 0.55,
+      "quality": 78.15,
+      "cost_usd": 0.00139545
+    },
+    {
+      "threshold": 0.6,
+      "quality": 78.15,
+      "cost_usd": 0.00139545
+    },
+    {
+      "threshold": 0.65,
+      "quality": 77.15,
+      "cost_usd": 0.0012041999999999999
+    },
+    {
+      "threshold": 0.7,
+      "quality": 77.15,
+      "cost_usd": 0.0012041999999999999
+    },
+    {
+      "threshold": 0.75,
+      "quality": 77.15,
+      "cost_usd": 0.0002061
+    },
+    {
+      "threshold": 0.8,
+      "quality": 77.15,
+      "cost_usd": 0.0002061
+    },
+    {
+      "threshold": 0.85,
+      "quality": 77.15,
+      "cost_usd": 0.0
+    },
+    {
+      "threshold": 0.9,
+      "quality": 77.15,
+      "cost_usd": 0.0
+    },
+    {
+      "threshold": 0.95,
+      "quality": 77.15,
+      "cost_usd": 0.0
+    },
+    {
+      "threshold": 1.0,
+      "quality": 77.15,
+      "cost_usd": 0.0
+    }
+  ],
+  "targets": {
+    "saving": 0.4,
+    "loss": 5.0
+  }
+}

@@ -75,10 +75,26 @@ building did not complete. When there is no new request, the city repeats the ol
 
 The question: how much cost does the router save, and how much quality does it lose?
 
-There is **no final result yet**. On the 50 tuning queries, **no threshold meets the quality target**. The best one,
-0.25, costs 72% less than the cloud model alone, but loses 6.6 quality points (95% confidence interval: 3.0 to 10.2).
-Most of the loss is from open questions: the local model gets 72 of 100 and the cloud model gets 98, but the router
-finds few difficult words in them. The final test on the other 100 queries did not run.
+**The router meets the cost target and misses the quality target.** The final test ran one time, on 2026-12-28, with
+100 queries that were not used for tuning. The threshold was 0.25.
+
+| Policy | Quality (0 to 100) | Cost of 100 queries | To the cloud |
+|---|---|---|---|
+| Router | 85.0 | $0.0105 | 36% |
+| Cloud only | 99.6 | $0.0387 | 100% |
+| Local only | 77.2 | $0 | 0% |
+
+| | Result | Target |
+|---|---|---|
+| Cost saving | 73% | 40% or more |
+| Quality loss | 14.6 points (95% confidence interval: 9.0 to 20.2) | 5 points or less |
+
+The router loses no quality on mathematics, code, and facts. The loss is from two types that have few difficult words:
+open questions (router 77, cloud 99) and data extraction (router 53, cloud 100), where the local model often uses the
+wrong JSON keys. The 50 tuning queries predicted a smaller loss of 6.6 points. `make check` fails with this router.
+
+To repeat the test, first move `evals/answers/`, `evals/results.json`, and `evals/review.md` to another folder. If you
+changed the router because of these results, also write new test queries.
 
 1. Add `GROQ_API_KEY` and `GEMINI_API_KEY` to `.env`.
 2. Run `make eval`. Each answer is saved, so a rate limit only stops it: run it again to continue.

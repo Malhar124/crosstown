@@ -7,7 +7,7 @@ from typing import Literal
 Target = Literal["local", "api"]
 Mode = Literal["auto", "local", "api"]
 
-# From `make eval-tune` on the 50 tuning queries: the best quality, but the loss is 6.6 points (limit 5).
+# From `make eval-tune` on the 50 tuning queries: the best quality. It misses the limit: see the README.
 THRESHOLD = 0.25
 
 CODE = re.compile(
