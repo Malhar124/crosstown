@@ -53,8 +53,17 @@ def test_query_set_has_the_planned_size():
 
 def test_judge_reply_must_have_ratings_in_range():
     assert run.parse_ratings('```json\n{"a": 7, "b": 9, "reason": "x"}\n```') == (7, 9, "x")
-    with pytest.raises(ValueError, match="not from 0 to 10"):
+    with pytest.raises(ValueError, match="is not from 0 to 10"):
         run.parse_ratings('{"a": 11, "b": 9}')
+
+
+def test_judge_can_rate_each_criterion():
+    reply = '{"a": {"correctness": 8, "usefulness": 6, "clarity": 10}, "b": 9, "reason": "x"}'
+    assert run.parse_ratings(reply) == (8, 9, "x")
+    with pytest.raises(ValueError, match="is not from 0 to 10"):
+        run.parse_ratings('{"a": {"correctness": 0, "usefulness": 0, "clarity": 30}, "b": 9}')
+    with pytest.raises(ValueError, match="three criteria"):
+        run.parse_ratings('{"a": {"correctness": 8}, "b": 9}')
 
 
 @pytest.fixture
