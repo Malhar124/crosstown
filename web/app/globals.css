@@ -35,7 +35,7 @@ a.outline:hover { text-decoration: none; }
   background: var(--bg); font-size: var(--text-s); font-weight: 600;
 }
 .action:hover { border-color: var(--muted); }
-.action.danger { border-color: var(--cloud); }
+:is(.outline, .action).danger { border-color: var(--cloud); }
 
 /* Header */
 .header {
