@@ -21,8 +21,9 @@ dev: ## Start the gateway and the web app, without telemetry
 	@curl -sf http://127.0.0.1:11434/api/version > /dev/null || { echo "Start Ollama first: open -a Ollama"; exit 1; }
 	@$(MAKE) run
 
-demo: ## Start with two fake models: no key and no Ollama
-	CROSSTOWN_API_MODEL=fake CROSSTOWN_LOCAL_MODEL=fake CROSSTOWN_DB=demo.db CROSSTOWN_DEV=true $(MAKE) run
+demo: ## Start with four fake models: no key and no Ollama
+	CROSSTOWN_SMALL_MODEL=fake CROSSTOWN_MEDIUM_MODEL=fake CROSSTOWN_LARGE_MODEL=fake CROSSTOWN_LOCAL_MODEL=fake \
+	  CROSSTOWN_DB=demo.db CROSSTOWN_DEV=true $(MAKE) run
 
 .PHONY: run
 run:

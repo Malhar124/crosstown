@@ -2,20 +2,28 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sections } from "@/lib/answer";
 import { keepChat } from "@/lib/chat";
-import { type ChatMessage, GATEWAY, get, type Mode, type RequestRow, type Status } from "@/lib/gateway";
+import {
+  type ChatMessage,
+  GATEWAY,
+  get,
+  LABEL,
+  type Mode,
+  modelState,
+  provider,
+  type RequestRow,
+  shortModel,
+  SIZES,
+  type Status,
+  type Target,
+} from "@/lib/gateway";
 import { liveBuilding } from "@/lib/skyline";
 import { Answer } from "./Answer";
 import { Header } from "./Header";
 import { Skyline } from "./Skyline";
 
-const MODES: [Mode, string, string][] = [
-  ["auto", "Auto", "Easy questions go to the local model. Hard ones go to the cloud."],
-  ["local", "Local", "Your questions stay on this computer."],
-  ["api", "Cloud", "Your questions and this chat go to the cloud provider."],
-];
 const EXAMPLES = [
   "Plan three simple dinners for this week.",
   "Explain how compound interest works.",
@@ -33,6 +41,16 @@ const transport = new DefaultChatTransport<ChatMessage>({
   },
 });
 
+/** The text below the selection: what happens to the next question. */
+function help(mode: Mode, { models }: Status, closed: Target[], lost: boolean): string {
+  if (mode === "local") return "Your questions stay on this computer.";
+  if (lost) return `No cloud model is available now${models.local ? ", so the local model answers" : ""}.`;
+  if (mode === "auto") return "Easy questions go to a small model. Hard ones go to a larger model.";
+  if (closed.includes(mode)) return `The ${mode} model is not available now, so a different model answers.`;
+  const name = models[mode] ?? "";
+  return `${shortModel(name)}. Your question and this chat go to ${provider(name) ?? "a test model"}.`;
+}
+
 type Props = { id: string; saved: ChatMessage[]; requests: RequestRow[]; status: Status };
 
 export function Chat({ id, saved, requests: savedRequests, status: savedStatus }: Props) {
@@ -40,7 +58,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   const [status, setStatus] = useState(savedStatus);
   const [mode, setMode] = useState<Mode>();
   const [loaded, setLoaded] = useState(false);
-  const [failedNow, setFailedNow] = useState(false);
+  const [failedNow, setFailedNow] = useState<Target[]>([]);
   const [editing, setEditing] = useState(false);
   const composer = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -54,7 +72,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
       ]);
       setRequests(ledger.requests);
       setStatus(now);
-      setFailedNow(false);
+      setFailedNow([]);
       return ledger.requests;
     } catch {
       // The gateway is off. The next question shows the error with a Retry button.
@@ -74,13 +92,13 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     messages: saved,
     transport,
     onData: (part) => {
-      if (part.type === "data-notice" && part.data.target === "api") setFailedNow(true);
+      if (part.type === "data-notice") setFailedNow((failed) => [...failed, part.data.target]);
     },
     onFinish: () => void refreshCity(),
   });
   const { messages, setMessages, sendMessage, regenerate, resumeStream, stop, error } = chat;
   const busy = chat.status === "submitted" || chat.status === "streaming";
-  const lost = failedNow || !status.connected || !status.available.api;
+  const { ready, closed, lost, retry, larger } = useMemo(() => modelState(status, failedNow), [status, failedNow]);
 
   // The browser can show an old copy of this page after Back, and an answer can still run after a reload.
   useEffect(() => {
@@ -95,7 +113,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
       // If the answer ended just before this, there is no stream, but it is saved.
       if (!left) setMessages(await get<ChatMessage[]>(`/chats/${id}`));
     };
-    setMode(MODES.find(([value]) => value === localStorage.getItem("mode"))?.[0] ?? "auto");
+    setMode(SIZES.find((size) => savedStatus.models[size] && size === localStorage.getItem("mode")) ?? "auto");
     load()
       .catch(() => undefined) // The gateway is off. The next question shows the error.
       .finally(() => setLoaded(true));
@@ -104,14 +122,14 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
     return () => {
       left = true;
     };
-  }, [id, setMessages, resumeStream]);
+  }, [id, savedStatus.models, setMessages, resumeStream]);
 
-  // While the disc is dark, ask when the cloud model is available again.
+  // While a model is not available, ask when it is available again.
   useEffect(() => {
-    if (!lost || busy) return;
+    if (!closed.length || busy) return;
     const timer = setInterval(refresh, 5000);
     return () => clearInterval(timer);
-  }, [lost, busy, refresh]);
+  }, [closed, busy, refresh]);
 
   useEffect(() => {
     if (follow.current && messages.length) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
@@ -120,6 +138,8 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
   const last = messages.at(-1);
   const answer = last?.role === "assistant" ? sections(last.parts) : undefined;
   const target = answer?.sections.at(-1)?.route?.target;
+  const next = target && larger(target);
+  const nextFromLocal = larger("local");
   const usage = answer?.usage;
   const lastQuestion = messages.findLast((message) => message.role === "user");
   const live =
@@ -169,7 +189,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
 
   return (
     <div className="chat">
-      <Skyline requests={requests} chat={id} live={live} asking={busy} lost={lost} retry={status.retry_s.api} />
+      <Skyline requests={requests} chat={id} live={live} asking={busy} models={ready} closed={closed} lost={lost} retry={retry} />
       <Header page="Chat">
         {status.dev && (
           <button type="button" className="outline danger" onClick={() => setCloud(!status.connected)}>
@@ -220,9 +240,9 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
                       <button type="button" className="action" onClick={() => again()}>
                         Answer again
                       </button>
-                      {!lost && target === "local" && (
-                        <button type="button" className="action" onClick={() => again("api")}>
-                          Try the cloud
+                      {next && (
+                        <button type="button" className="action" onClick={() => again(next)}>
+                          Try {LABEL[next]}
                         </button>
                       )}
                     </>
@@ -274,9 +294,9 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
                 <button type="button" className="action" onClick={() => again()}>
                   Retry
                 </button>
-                {!error && !lost && mode === "local" && (
-                  <button type="button" className="action" onClick={() => again("api")}>
-                    Try the cloud
+                {!error && nextFromLocal && mode === "local" && (
+                  <button type="button" className="action" onClick={() => again(nextFromLocal)}>
+                    Try {LABEL[nextFromLocal]}
                   </button>
                 )}
               </div>
@@ -288,17 +308,15 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus }
         </p>
         <fieldset className="modes" aria-describedby="mode-help">
           <legend className="sr">Model selection</legend>
-          {MODES.map(([value, label]) => (
+          {(["auto", ...ready] as const).map((value) => (
             <label key={value}>
               <input type="radio" name="mode" checked={mode === value} onChange={() => selectMode(value)} />
-              {label}
+              {value === "auto" ? "Auto" : LABEL[value]}
             </label>
           ))}
         </fieldset>
         <p id="mode-help" className="mode-help">
-          {lost && mode !== "local"
-            ? "The cloud model is not available now, so the local model answers."
-            : MODES.find(([value]) => value === mode)?.[2]}
+          {mode && help(mode, status, closed, lost)}
         </p>
         <form className="composer" onSubmit={ask}>
           <label htmlFor="question" className="sr">

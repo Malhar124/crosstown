@@ -15,7 +15,7 @@ export function BigNumber({ value, label }: { value: string; label: string }) {
         fontSize="150"
         fontWeight="700"
         fontFamily="var(--display)"
-        fill="var(--cloud-fill)"
+        fill="var(--accent)"
         stroke="var(--bg)"
         strokeWidth="18"
         paintOrder="stroke"

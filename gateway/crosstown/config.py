@@ -12,15 +12,20 @@ ROOT = Path(__file__).resolve().parents[2]
 @dataclass(frozen=True)
 class Config:
     db: str = str(ROOT / "crosstown.db")
+    # Each size has a different provider, so that one free limit does not stop the others.
+    # A model without a key is not used, and "none" removes a model.
+    small_model: str = "gemini/gemini-2.5-flash-lite"
+    medium_model: str = "groq/openai/gpt-oss-120b"
+    large_model: str = "openrouter/z-ai/glm-5.3:free"
     local_model: str = "ollama_chat/llama3.2:3b"
-    api_model: str = "groq/openai/gpt-oss-120b"
     ollama_url: str = "http://127.0.0.1:11434"
     web_origin: str = "http://localhost:3000"
     local_context: int = 4096
     local_output: int = 1024
-    api_output: int = 4096
+    cloud_output: int = 4096
     local_limit_s: float = 60
-    api_limit_s: float = 5
+    cloud_limit_s: float = 5
+    large_limit_s: float = 20
     threshold: float = THRESHOLD
     dev: bool = False
     fallback: bool = True
@@ -29,7 +34,7 @@ class Config:
 def load() -> Config:
     """Each field can be set in `.env` or the environment as CROSSTOWN_<FIELD>."""
     load_dotenv(ROOT / ".env")
-    for name in ("GROQ_API_KEY", "GEMINI_API_KEY"):
+    for name in ("GROQ_API_KEY", "GEMINI_API_KEY", "OPENROUTER_API_KEY"):
         if not os.environ.get(name):
             os.environ.pop(name, None)  # `.env.example` has empty keys: treat them as missing
     values = {}

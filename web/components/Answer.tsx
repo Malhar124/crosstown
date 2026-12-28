@@ -5,7 +5,7 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { markMath, sections } from "@/lib/answer";
-import { type ChatMessage, dollars, NAME, seconds, shortModel, traceUrl } from "@/lib/gateway";
+import { type ChatMessage, dollars, LABEL, provider, seconds, shortModel, traceUrl } from "@/lib/gateway";
 import { DISTRICTS, isDistrict } from "@/lib/skyline";
 import { CopyButton } from "./CopyButton";
 
@@ -54,9 +54,10 @@ export function Answer({ message, busy, traces, children }: Props) {
         }
         return (
           <section key={i} className="section">
-            <h3 className={route.target === "api" ? "cloud" : "local"}>
-              {NAME[route.target]}
-              {cut && `, stopped after ${notice.tokens} tokens`} <span>{shortModel(route.model)}</span>
+            <h3 className={route.target}>
+              {LABEL[route.target]} model
+              {cut && `, stopped after ${notice.tokens} tokens`}{" "}
+              <span>{[shortModel(route.model), provider(route.model)].filter(Boolean).join(", ")}</span>
             </h3>
             {text ? (
               <div className="markdown">

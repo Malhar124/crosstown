@@ -6,9 +6,9 @@ tests:
       - {series: 'crosstown_requests_total{outcome="failed"}', values: '0+1x30'}
       - {series: 'crosstown_requests_total{outcome="ok"}', values: '0+4x30'}
       - {series: 'crosstown_cost_usd_total', values: '0+0.1x30'}
-      - {series: 'crosstown_first_token_seconds_bucket{target="api",le="3"}', values: '0+0x30'}
-      - {series: 'crosstown_first_token_seconds_bucket{target="api",le="5"}', values: '0+5x30'}
-      - {series: 'crosstown_first_token_seconds_bucket{target="api",le="+Inf"}', values: '0+5x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="medium",le="3"}', values: '0+0x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="medium",le="5"}', values: '0+5x30'}
+      - {series: 'crosstown_first_token_seconds_bucket{target="medium",le="+Inf"}', values: '0+5x30'}
       - {series: 'crosstown_first_token_seconds_bucket{target="local",le="3"}', values: '0+0x30'}
       - {series: 'crosstown_first_token_seconds_bucket{target="local",le="5"}', values: '0+5x30'}
       - {series: 'crosstown_first_token_seconds_bucket{target="local",le="+Inf"}', values: '0+5x30'}

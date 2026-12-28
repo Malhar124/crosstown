@@ -29,13 +29,13 @@ class Clock:
 def make(api: FakeModel, local: FakeModel | None = None, limit=0.05):
     clock = Clock()
     backends: dict[Target, Backend] = {
-        "api": Backend(api, Breaker(clock=clock), limit),
+        "medium": Backend(api, Breaker(clock=clock), limit),
         "local": Backend(local or FakeModel("local"), Breaker(clock=clock), limit),
     }
     return backends, clock
 
 
-async def ask(backends, order=("api", "local")):
+async def ask(backends, order=("medium", "local")):
     return [attempt async for kind, attempt, _ in run(backends, list(order), ASK) if kind == "end"]
 
 
@@ -47,7 +47,7 @@ async def test_no_first_token_before_the_limit_starts_the_fallback():
     api = FakeModel(wait=10)
     backends, _ = make(api)
     attempts = await ask(backends)
-    assert outcomes(attempts) == [("api", "failed"), ("local", "ok")]
+    assert outcomes(attempts) == [("medium", "failed"), ("local", "ok")]
     assert attempts[0].error == "did not answer in 0.05 s"
     assert api.closed == 1  # the slow call was cancelled
 
@@ -55,33 +55,33 @@ async def test_no_first_token_before_the_limit_starts_the_fallback():
 async def test_error_before_the_first_token_starts_the_fallback():
     backends, _ = make(FakeModel(error=ConnectionError()))
     attempts = await ask(backends)
-    assert outcomes(attempts) == [("api", "failed"), ("local", "ok")]
+    assert outcomes(attempts) == [("medium", "failed"), ("local", "ok")]
     assert attempts[0].text == ""
 
 
 async def test_error_after_some_tokens_keeps_the_partial_text():
     backends, _ = make(FakeModel(text="a b c d", error=ConnectionError(), error_after=2))
     attempts = await ask(backends)
-    assert outcomes(attempts) == [("api", "interrupted"), ("local", "ok")]
+    assert outcomes(attempts) == [("medium", "interrupted"), ("local", "ok")]
     assert attempts[0].text == "a b"
     assert attempts[0].estimated and attempts[0].output_tokens > 0
 
 
 async def test_silent_connection_loss_during_an_answer_is_an_interruption():
     backends, _ = make(FakeModel(text="a b c d", hang_after=2))
-    assert outcomes(await ask(backends)) == [("api", "interrupted"), ("local", "ok")]
+    assert outcomes(await ask(backends)) == [("medium", "interrupted"), ("local", "ok")]
 
 
 async def test_429_uses_the_local_model_until_retry_after():
     api = FakeModel(error=RateLimited(12))
     backends, clock = make(api)
-    assert outcomes(await ask(backends)) == [("api", "failed"), ("local", "ok")]
+    assert outcomes(await ask(backends)) == [("medium", "failed"), ("local", "ok")]
     api.error = None
     clock.now += 11
-    assert outcomes(await ask(backends)) == [("api", "skipped"), ("local", "ok")]
+    assert outcomes(await ask(backends)) == [("medium", "skipped"), ("local", "ok")]
     assert api.calls == 1
     clock.now += 2
-    assert outcomes(await ask(backends)) == [("api", "ok")]
+    assert outcomes(await ask(backends)) == [("medium", "ok")]
 
 
 async def test_three_failures_open_the_breaker_for_30_s_then_one_test_request():
@@ -89,18 +89,18 @@ async def test_three_failures_open_the_breaker_for_30_s_then_one_test_request():
     backends, clock = make(api)
     for _ in range(3):
         await ask(backends)
-    assert outcomes(await ask(backends)) == [("api", "skipped"), ("local", "ok")]
+    assert outcomes(await ask(backends)) == [("medium", "skipped"), ("local", "ok")]
     assert api.calls == 3
 
     clock.now += 31
-    assert outcomes(await ask(backends)) == [("api", "failed"), ("local", "ok")]
+    assert outcomes(await ask(backends)) == [("medium", "failed"), ("local", "ok")]
     assert api.calls == 4
-    assert backends["api"].breaker.blocked()  # the test request failed, so it opened again
+    assert backends["medium"].breaker.blocked()  # the test request failed, so it opened again
 
     clock.now += 31
     api.error = None
-    assert outcomes(await ask(backends)) == [("api", "ok")]
-    assert backends["api"].breaker.blocked() is None
+    assert outcomes(await ask(backends)) == [("medium", "ok")]
+    assert backends["medium"].breaker.blocked() is None
 
 
 def test_wait_is_the_time_until_the_next_call():
@@ -126,26 +126,26 @@ async def test_only_one_test_request_at_a_time():
     clock.now += 31
     api.error, api.token_delay = None, 0.01
     first, second = await asyncio.gather(ask(backends), ask(backends))
-    assert outcomes(first) == [("api", "ok")]
-    assert outcomes(second) == [("api", "skipped"), ("local", "ok")]
+    assert outcomes(first) == [("medium", "ok")]
+    assert outcomes(second) == [("medium", "skipped"), ("local", "ok")]
 
 
 async def test_both_models_fail_and_each_is_called_one_time_only():
     api, local = FakeModel(error=ConnectionError()), FakeModel(error=ConnectionError())
     backends, _ = make(api, local)
-    assert outcomes(await ask(backends)) == [("api", "failed"), ("local", "failed")]
+    assert outcomes(await ask(backends)) == [("medium", "failed"), ("local", "failed")]
     assert (api.calls, local.calls) == (1, 1)
 
 
 async def test_closed_page_cancels_the_model_call_and_keeps_the_partial_text():
     api = FakeModel(text="a b c d", token_delay=0.01)
     backends, _ = make(api)
-    async with aclosing(run(backends, ["api", "local"], ASK)) as events:
+    async with aclosing(run(backends, ["medium", "local"], ASK)) as events:
         _, attempt, _ = await anext(events)
         await anext(events)  # the first token
     assert (attempt.outcome, attempt.text) == ("stopped", "a")
     assert api.closed == 1
-    assert backends["api"].breaker.failures == 0
+    assert backends["medium"].breaker.failures == 0
 
 
 async def test_missing_key_gives_a_clear_error_without_a_network_call(monkeypatch):
@@ -156,7 +156,7 @@ async def test_missing_key_gives_a_clear_error_without_a_network_call(monkeypatc
 
 async def test_empty_answer_starts_the_fallback():
     backends, _ = make(FakeModel(text=""))
-    assert outcomes(await ask(backends)) == [("api", "failed"), ("local", "ok")]
+    assert outcomes(await ask(backends)) == [("medium", "failed"), ("local", "ok")]
 
 
 async def test_cancelled_test_request_does_not_block_the_model():

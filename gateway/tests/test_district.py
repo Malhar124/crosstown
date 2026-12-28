@@ -86,7 +86,7 @@ def city(tmp_path, ollama):
     clients = []
 
     def build(local="ollama_chat/m", **settings):
-        models: dict[Target, Model] = {"api": FakeModel("fake-cloud"), "local": FakeModel(local)}
+        models: dict[Target, Model] = {"medium": FakeModel("fake-medium"), "local": FakeModel(local)}
         config = Config(db=str(tmp_path / "test.db"), ollama_url=ollama["url"], local_limit_s=2, **settings)
         client = TestClient(create_app(config, models), base_url="http://localhost")
         client.__enter__()
@@ -213,4 +213,4 @@ def test_old_requests_get_a_place_at_the_start(city, tmp_path):
 
 
 def test_status_has_the_time_until_the_next_try(city):
-    assert city().get("/status").json()["retry_s"] == {"local": 0, "api": 0}
+    assert city().get("/status").json()["retry_s"] == {"local": 0, "medium": 0}

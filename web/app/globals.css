@@ -19,8 +19,10 @@ button:active { transform: scale(0.97); }
 .sr {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
 }
-.cloud { color: var(--cloud-text); }
 .local { color: var(--local); }
+.small { color: var(--small); }
+.medium { color: var(--medium); }
+.large { color: var(--large); }
 .router { color: var(--router); }
 .muted { color: var(--muted); }
 .outline {
@@ -35,7 +37,7 @@ a.outline:hover { text-decoration: none; }
   background: var(--bg); font-size: var(--text-s); font-weight: 600;
 }
 .action:hover { border-color: var(--muted); }
-:is(.outline, .action).danger { border-color: var(--cloud); }
+:is(.outline, .action).danger { border-color: var(--accent); }
 
 /* Header */
 .header {
@@ -100,7 +102,7 @@ a.outline:hover { text-decoration: none; }
   border-radius: var(--radius-m); background: var(--bg); font-size: var(--text-l);
 }
 .edit textarea { field-sizing: content; min-height: 88px; max-height: 320px; resize: vertical; }
-.failure { margin-top: var(--space-6); padding: var(--space-4) var(--space-5); border: 2px solid var(--cloud); border-radius: var(--radius-m); }
+.failure { margin-top: var(--space-6); padding: var(--space-4) var(--space-5); border: 2px solid var(--accent); border-radius: var(--radius-m); }
 .failure p { margin-bottom: var(--space-3); font-weight: 600; }
 .markdown { font-size: var(--text-l); overflow-wrap: anywhere; }
 .markdown > * + * { margin-top: var(--space-3); }
@@ -123,7 +125,7 @@ a.outline:hover { text-decoration: none; }
 .markdown .katex-display > .katex { text-align: left; }
 .markdown pre code { padding: 0; background: none; line-height: 1.45; }
 /* The highlight goes past the text, so that the text stays on the left edge of the panel. */
-.modes { display: flex; gap: var(--space-1); border: 0; padding: var(--space-3) calc(var(--inset) - var(--space-4)) 0; min-width: 0; }
+.modes { display: flex; flex-wrap: wrap; gap: var(--space-1); border: 0; padding: var(--space-3) calc(var(--inset) - var(--space-4)) 0; min-width: 0; }
 .modes label { position: relative; padding: var(--space-2) var(--space-4); border-radius: var(--radius-m); font-weight: 600; cursor: pointer; }
 .modes input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
 .modes label:has(:checked) { background: var(--router); color: var(--bg); }
@@ -181,8 +183,8 @@ a.outline:hover { text-decoration: none; }
 .chart .label { fill: var(--text); font-weight: 700; }
 .chart .mark:hover, .chart .mark:focus-visible { stroke: var(--text); stroke-width: 2.5; outline: none; }
 .key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-3); font-weight: 600; }
-.key i { display: inline-block; width: 14px; height: 14px; margin-right: var(--space-2); border: 2px solid var(--cloud-fill); }
-.key i.solid { background: var(--cloud-fill); }
+.key i { display: inline-block; width: 14px; height: 14px; margin-right: var(--space-2); border: 2px solid var(--router); }
+.key i.solid { background: var(--router); }
 .key i.dot { border-radius: 50%; }
 .key i.green { border-color: var(--local); background: var(--local); }
 .key i.yellow { border-color: var(--router); background: var(--router); }
@@ -211,6 +213,8 @@ a.outline:hover { text-decoration: none; }
   .header { gap: var(--space-1); }
   .header .danger { order: 4; }
   .skyline { height: 84px; }
+  .modes { padding-inline: calc(var(--inset) - var(--space-2)); }
+  .modes label { padding-inline: var(--space-2); }
   .chats li:has(.actions) { flex-wrap: wrap; padding-bottom: var(--space-3); }
   .chats li:has(.actions) a { flex-basis: 100%; }
   .big { height: 110px; }

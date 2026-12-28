@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { describe, draw, drawFar, frame, GROUND, SIGN } from "@/lib/draw";
-import type { RequestRow } from "@/lib/gateway";
+import { LABEL, type RequestRow, type Target } from "@/lib/gateway";
 import { type Building, City, type District, DISTRICTS, isDistrict, night } from "@/lib/skyline";
 
 type Props = {
@@ -14,9 +14,12 @@ type Props = {
   live?: Building;
   /** An answer runs. */
   asking: boolean;
-  /** The cloud model is not available. */
+  /** The models that are set up, and the ones of them that are not available. */
+  models: Target[];
+  closed: Target[];
+  /** No cloud model is available. */
   lost: boolean;
-  /** Seconds until the next try of the cloud model. */
+  /** Seconds until the next try of a cloud model. */
   retry: number;
 };
 
@@ -30,12 +33,12 @@ export function Skyline(props: Props) {
   const latest = useRef(props);
   const changed = useRef(() => {});
   const goTo = useRef((_: District) => {});
-  const { requests, chat, live, asking, lost, retry } = props;
+  const { requests, chat, live, asking, models, closed, lost, retry } = props;
 
   useEffect(() => {
-    latest.current = { requests, chat, live, asking, lost, retry };
+    latest.current = { requests, chat, live, asking, models, closed, lost, retry };
     changed.current();
-  }, [requests, chat, live, asking, lost, retry]);
+  }, [requests, chat, live, asking, models, closed, lost, retry]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -88,6 +91,8 @@ export function Skyline(props: Props) {
         time,
         dark,
         night: light,
+        models: now.models,
+        closed: now.closed,
         lost: now.lost,
         retry: Math.max(0, (retryAt - performance.now()) / 1000),
         strike: reduced.matches || struckAt === undefined ? undefined : time - struckAt,
@@ -234,8 +239,14 @@ export function Skyline(props: Props) {
       <p ref={tip} className="tip" hidden />
       <div className="legend">
         <p>
-          <span className="cloud">Red is cloud</span>, <span className="local">green is local</span>. The height is the time,
-          and the light is the tokens.
+          The color is the model:{" "}
+          {models.map((target, i) => (
+            <span key={target} className={target}>
+              {i > 0 && ", "}
+              {LABEL[target].toLowerCase()}
+            </span>
+          ))}
+          . The height is the time, and the light is the tokens.
         </p>
         {districts.length > 1 && (
           <nav aria-label="Districts of the city">

@@ -1,14 +1,26 @@
-"""Select the local model or the API model for one query. Pure: no I/O and no state."""
+"""Select the size of the model for one query. Pure: no I/O and no state."""
 
 import re
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Literal
 
-Target = Literal["local", "api"]
-Mode = Literal["auto", "local", "api"]
+Target = Literal["local", "small", "medium", "large"]
+Mode = Literal["auto", "local", "small", "medium", "large"]
+SIZES: tuple[Target, ...] = ("local", "small", "medium", "large")
+# The next model if one fails or is not set up. The local model has no limit for each day.
+REPLACEMENTS: dict[Target, tuple[Target, ...]] = {
+    "small": ("local", "medium", "large"),
+    "medium": ("large", "small", "local"),
+    "large": ("medium", "small", "local"),
+    "local": (),  # the user selects it to keep a question on this computer
+}
 
 # From `make eval-tune` on the 150 tuning queries. All values from 0.05 to 0.3 give the same result.
 THRESHOLD = 0.25
+# shortcut: not measured. Only questions with many difficult parts get the highest score, because the free
+# limit of the large model is small. Set it from the evaluation when there are answers of the large model.
+LARGE_THRESHOLD = 1.0
 
 CODE = re.compile(
     r"```|\b(?:python|javascript|typescript|java|rust|golang|sql|bash|regex|css|html|def|class|function|"
@@ -51,9 +63,13 @@ FOLLOW_UP = re.compile(
 
 @dataclass(frozen=True)
 class Route:
-    target: Target
+    order: tuple[Target, ...]  # the selected model, then its replacements
     score: float
     reason: str
+
+    @property
+    def target(self) -> Target:
+        return self.order[0]
 
 
 def estimate_tokens(text: str) -> int:
@@ -80,6 +96,11 @@ def score_query(query: str) -> tuple[float, list[str]]:
     return round(min(1.0, points), 2), reasons
 
 
+def model_order(size: Target, available: Collection[Target]) -> tuple[Target, ...]:
+    """The models to try, in this order. The local model never gives a question to a provider."""
+    return tuple(target for target in (size, *REPLACEMENTS[size]) if target in available)
+
+
 def route(
     query: str,
     *,
@@ -87,24 +108,32 @@ def route(
     prompt_tokens: int | None = None,
     local_limit: int = 3072,
     threshold: float = THRESHOLD,
-    after_api: bool = False,
+    before: Target | None = None,
+    available: Collection[Target] = SIZES,
 ) -> Route:
     """`prompt_tokens` includes the chat history. Without it, only the query is measured.
 
-    `after_api`: the last answer in the chat used the API model, or tried to.
+    `before`: the model that was selected for the last answer in the chat.
+    `available`: the models that are set up.
     """
     score, reasons = score_query(query)
     too_long = (estimate_tokens(query) if prompt_tokens is None else prompt_tokens) > local_limit
     if mode == "local":
         note = " The chat is too long for it, so it can lose the start." if too_long else ""
-        return Route("local", score, "You selected the local model." + note)
-    if mode == "api":
-        return Route("api", score, "You selected the cloud model.")
-    if too_long:
-        return Route("api", score, "The chat is too long for the local model.")
-    signs = ", ".join(reasons) or "no difficult parts"
-    if score >= threshold:
-        return Route("api", score, f"Hard question: {signs}.")
-    if after_api and FOLLOW_UP.search(query):
-        return Route("api", score, "Follow-up to an answer from the cloud model.")
-    return Route("local", score, f"Easy question: {signs}.")
+        return Route(("local",), score, "You selected the local model." + note)
+    size: Target
+    if mode != "auto":
+        size, reason = mode, f"You selected the {mode} model."
+    else:
+        size = "large" if score >= LARGE_THRESHOLD else "medium" if score >= threshold else "small"
+        reason = (
+            f"{'Easy' if size == 'small' else 'Hard'} question: {', '.join(reasons) or 'no difficult parts'}."
+        )
+        if before and SIZES.index(before) > SIZES.index(size) and FOLLOW_UP.search(query):
+            size, reason = before, f"Follow-up to an answer from the {before} model."
+    order = model_order(size, available)
+    if too_long and len(order) > 1 and "local" in order:
+        if order[0] == "local":
+            reason = "The chat is too long for the local model."
+        order = model_order(size, set(available) - {"local"})
+    return Route(order, score, reason)

@@ -1,9 +1,9 @@
-"""Call the selected model. If it fails, call the other model one time only."""
+"""Call the selected model. If it fails, call each of its replacements one time only."""
 
 import asyncio
 import logging
 import time
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
 from typing import Literal
@@ -18,7 +18,6 @@ from .router import Target
 log = logging.getLogger("crosstown")
 
 Outcome = Literal["running", "ok", "skipped", "failed", "interrupted", "stopped"]
-NAMES: dict[Target, str] = {"local": "local model", "api": "cloud model"}
 
 
 @dataclass
@@ -73,9 +72,9 @@ def count_tokens(attempt: Attempt, messages: Messages) -> None:
 
 
 async def run(
-    backends: Mapping[Target, Backend], order: list[Target], messages: Messages
+    backends: Mapping[Target, Backend], order: Sequence[Target], messages: Messages
 ) -> AsyncGenerator[tuple[Literal["start", "delta", "end"], Attempt, str]]:
-    """`order` has the selected model and, if permitted, one fallback."""
+    """`order` has the selected model and, if permitted, its replacements."""
     began = time.monotonic()
 
     def now() -> int:

@@ -11,7 +11,7 @@ export function Timeline({ attempts, totalMs }: { attempts: Attempt[]; totalMs: 
   const shapes: ReactNode[] = [];
   let x = 0;
   attempts.forEach((attempt, n) => {
-    const color = attempt.target === "api" ? "var(--cloud-fill)" : "var(--local)";
+    const color = `var(--${attempt.target})`;
     shapes.push(<rect key={`r${n}`} x={x} width="9" height="30" fill="var(--router)" />);
     x += 14 + ((attempt.first_token_ms ?? attempt.end_ms) - attempt.start_ms) * scale;
     const cut = attempt.outcome !== "ok";

@@ -5,7 +5,7 @@ import { type ChatMessage, get, type RequestRow, type Status } from "@/lib/gatew
 
 export const metadata: Metadata = {
   title: "Chat",
-  description: "Ask a question. The router selects the local model or the cloud model.",
+  description: "Ask a question. The router selects a small, medium, or large model.",
 };
 
 export default async function ChatPage({ params }: { params: Promise<{ id: string }> }) {

@@ -8,6 +8,7 @@ from typing import Any
 
 from .district import Place, default_building, place_in_chat
 from .recovery import Attempt
+from .router import Target
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS messages (
@@ -39,11 +40,14 @@ CREATE INDEX IF NOT EXISTS requests_created ON requests (created_at);
 """
 
 # List prices in USD for one token. Add a new version when a price changes: old requests keep theirs.
-PRICE_VERSION = "2026-12-20"
+PRICE_VERSION = "2026-12-28"
 PRICES = {
-    "groq/openai/gpt-oss-120b": (0.15e-6, 0.60e-6),
-    "gemini/gemini-3.5-flash-lite": (0.30e-6, 2.50e-6),
-    "fake-cloud": (0.15e-6, 0.60e-6),
+    "gemini/gemini-2.5-flash-lite": (0.10e-6, 0.40e-6),
+    "groq/openai/gpt-oss-120b": (0.33e-6, 0.71e-6),
+    "openrouter/z-ai/glm-5.3:free": (0.45e-6, 2.00e-6),  # the price of the version that is not free
+    "fake-small": (0.10e-6, 0.40e-6),
+    "fake-medium": (0.33e-6, 0.71e-6),
+    "fake-large": (0.45e-6, 2.00e-6),
 }
 
 
@@ -70,6 +74,29 @@ class Store:
                 "INSERT OR IGNORE INTO prices VALUES (?, ?, ?, ?)",
                 [(model, PRICE_VERSION, *usd) for model, usd in PRICES.items()],
             )
+            if self.db.execute("PRAGMA user_version").fetchone()[0] < 1:
+                self._rename_api_to_medium()
+                self.db.execute("PRAGMA user_version = 1")
+
+    def _rename_api_to_medium(self) -> None:
+        """The first version had one cloud model with the name "api". It is the medium model now."""
+        self.db.execute(
+            """UPDATE requests SET mode = replace(mode, 'api', 'medium'),
+              selected = replace(selected, 'api', 'medium'), answered = replace(answered, 'api', 'medium')"""
+        )
+        for row in self.db.execute("SELECT id, attempts FROM requests").fetchall():
+            attempts = json.loads(row["attempts"])
+            for attempt in attempts:
+                attempt["target"] = "medium" if attempt["target"] == "api" else attempt["target"]
+            self.db.execute(
+                "UPDATE requests SET attempts = ? WHERE id = ?", (json.dumps(attempts), row["id"])
+            )
+        for row in self.db.execute("SELECT seq, parts FROM messages WHERE role = 'assistant'").fetchall():
+            parts = json.loads(row["parts"])
+            for part in parts:
+                if part["type"] in ("data-route", "data-notice") and part["data"]["target"] == "api":
+                    part["data"]["target"] = "medium"
+            self.db.execute("UPDATE messages SET parts = ? WHERE seq = ?", (json.dumps(parts), row["seq"]))
 
     def close(self) -> None:
         self.db.close()
@@ -198,30 +225,28 @@ class Store:
         return [{**dict(r), "attempts": json.loads(r["attempts"])} for r in rows]
 
     def month(self) -> dict[str, Any]:
-        row = self.db.execute(
-            """SELECT count(*) AS total,
-              count(*) FILTER (WHERE outcome = 'ok' AND selected = answered AND answered = 'local') AS local,
-              count(*) FILTER (WHERE outcome = 'ok' AND selected = answered AND answered = 'api') AS api,
-              count(*) FILTER (WHERE outcome = 'ok' AND selected = 'api' AND answered = 'local') AS api_local,
-              count(*) FILTER (WHERE outcome = 'ok' AND selected = 'local' AND answered = 'api') AS local_api,
-              count(*) FILTER (WHERE outcome != 'ok') AS unfinished,
-              coalesce(sum(cost_usd), 0) AS cost_usd
+        rows = self.db.execute(
+            """SELECT answered, count(*) AS total,
+              count(*) FILTER (WHERE outcome = 'ok' AND selected != answered) AS changed,
+              count(*) FILTER (WHERE outcome != 'ok') AS unfinished, sum(cost_usd) AS cost_usd
             FROM requests WHERE strftime('%Y-%m', created_at, 'unixepoch', 'localtime')
-              = strftime('%Y-%m', 'now', 'localtime')"""
-        ).fetchone()
-        return dict(row)
+              = strftime('%Y-%m', 'now', 'localtime') GROUP BY answered"""
+        ).fetchall()
+        totals = {name: sum(r[name] for r in rows) for name in ("total", "changed", "unfinished", "cost_usd")}
+        return {**totals, "answered": {r["answered"]: r["total"] for r in rows if r["answered"]}}
 
-    def costs(self, api_price: Price | None) -> list[dict[str, Any]]:
-        """Cost for each of the last 30 days, and an estimate if the API answered every request."""
+    def costs(self, largest: Target, price: Price | None) -> list[dict[str, Any]]:
+        """Cost for each of the last 30 days, and an estimate if the largest model answered every request."""
         rows = self.db.execute(
             """SELECT date(created_at, 'unixepoch', 'localtime') AS day, count(*) AS requests,
               sum(cost_usd) AS cost_usd,
-              sum(CASE WHEN answered = 'local'
-                  THEN input_tokens * :input + output_tokens * :output ELSE cost_usd END) AS api_only_usd
+              sum(CASE WHEN answered != :largest
+                  THEN input_tokens * :input + output_tokens * :output ELSE cost_usd END) AS largest_usd
             FROM requests WHERE created_at > unixepoch('now', '-30 days') GROUP BY day ORDER BY day""",
             {
-                "input": api_price.input_usd if api_price else 0,
-                "output": api_price.output_usd if api_price else 0,
+                "largest": largest,
+                "input": price.input_usd if price else 0,
+                "output": price.output_usd if price else 0,
             },
         )
         return [dict(r) for r in rows]

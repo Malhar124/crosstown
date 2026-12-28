@@ -50,6 +50,13 @@ class Model(Protocol):
     def stream(self, messages: Messages) -> AsyncGenerator[Chunk]: ...
 
 
+def has_key(name: str) -> bool:
+    """True if the environment has the key of the provider, or if the model needs none."""
+    return (
+        name == "fake" or name.startswith("ollama") or not litellm.validate_environment(name)["missing_keys"]
+    )
+
+
 def parse_retry_after(value: str | None) -> float:
     """RFC 9110 permits a number of seconds or an HTTP date."""
     if not value:
@@ -71,7 +78,7 @@ class LiteLLMModel:
     options: dict[str, Any] = field(default_factory=dict)
 
     async def stream(self, messages: Messages) -> AsyncGenerator[Chunk]:
-        if not self.name.startswith("ollama") and litellm.validate_environment(self.name)["missing_keys"]:
+        if not has_key(self.name):
             raise NotAuthorized
         response: Any = None
         try:

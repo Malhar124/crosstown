@@ -3,13 +3,13 @@ import { connection } from "next/server";
 import { Header } from "@/components/Header";
 import { dollars, get, seconds, shortModel } from "@/lib/gateway";
 
-type Policy = { quality: number; cost_usd: number; first_token_p50_ms: number; first_token_p95_ms: number; api_share: number };
+type Policy = { quality: number; cost_usd: number; first_token_p50_ms: number; first_token_p95_ms: number; cloud_share: number };
 type Results = {
   created: string;
   queries: number;
-  models: Record<"local" | "api" | "judge", string>;
+  models: Record<"local" | "medium" | "judge", string>;
   threshold: number;
-  policies: Record<"router" | "local" | "api", Policy>;
+  policies: Record<"router" | "local" | "medium", Policy>;
   saving: number;
   loss: { points: number; low: number; high: number };
   curve: { threshold: number; quality: number; cost_usd: number }[];
@@ -18,14 +18,14 @@ type Results = {
 
 const ROWS = [
   ["router", "Router", "var(--router)"],
-  ["api", "Cloud only", "var(--cloud-fill)"],
+  ["medium", "Medium only", "var(--medium)"],
   ["local", "Local only", "var(--local)"],
 ] as const;
 
 function Chart({ results }: { results: Results }) {
   const points = [...results.curve.map((c) => c.quality), ...ROWS.map(([key]) => results.policies[key].quality)];
   const low = Math.max(0, Math.floor(Math.min(...points) / 10) * 10 - 10);
-  const top = Math.max(results.policies.api.cost_usd, 1e-9) * 1.1;
+  const top = Math.max(results.policies.medium.cost_usd, 1e-9) * 1.1;
   const x = (usd: number) => 60 + (usd / top) * 780;
   const y = (quality: number) => 20 + ((100 - quality) / (100 - low)) * 300;
   const ticks = Array.from({ length: (100 - low) / 10 + 1 }, (_, i) => low + i * 10);
@@ -102,7 +102,7 @@ export default async function TestsPage() {
               {results.loss.points >= 0 ? "loses" : "gains"} {Math.abs(results.loss.points).toFixed(1)} quality points.
             </h1>
             <p className="note">
-              Compared with the cloud model on {results.queries} queries. The 95% confidence interval of the loss is{" "}
+              Compared with the medium model on {results.queries} queries. The 95% confidence interval of the loss is{" "}
               {results.loss.low.toFixed(1)} to {results.loss.high.toFixed(1)} points. Targets: at least{" "}
               {results.targets.saving * 100}% less cost, and a loss of not more than {results.targets.loss} points.
             </p>
@@ -143,7 +143,7 @@ export default async function TestsPage() {
                         <td className="num">{dollars(p.cost_usd)}</td>
                         <td className="num">{seconds(p.first_token_p50_ms)}</td>
                         <td className="num">{seconds(p.first_token_p95_ms)}</td>
-                        <td className="num">{Math.round(p.api_share * 100)}%</td>
+                        <td className="num">{Math.round(p.cloud_share * 100)}%</td>
                       </tr>
                     );
                   })}
@@ -151,8 +151,8 @@ export default async function TestsPage() {
               </table>
             </div>
             <p className="note">
-              Threshold {results.threshold}. Local: {shortModel(results.models.local)}. Cloud:{" "}
-              {shortModel(results.models.api)}. Judge: {shortModel(results.models.judge)}. Date: {results.created}.
+              Threshold {results.threshold}. Local: {shortModel(results.models.local)}. Medium:{" "}
+              {shortModel(results.models.medium)}. Judge: {shortModel(results.models.judge)}. Date: {results.created}.
             </p>
           </>
         )}

@@ -12,12 +12,14 @@ groups:
       - alert: SlowFirstToken
         expr: |
           histogram_quantile(0.95, sum by (le, target) (rate(crosstown_first_token_seconds_bucket[10m])))
-            > on (target) group_left () (label_replace(vector(3), "target", "api", "", "")
+            > on (target) group_left () (label_replace(vector(3), "target", "small", "", "")
+              or label_replace(vector(3), "target", "medium", "", "")
+              or label_replace(vector(15), "target", "large", "", "")
               or label_replace(vector(20), "target", "local", "", ""))
         for: 2m
         annotations:
           summary: "p95 of the first token is {{ $value | humanizeDuration }} for {{ $labels.target }}"
-          action: For local, close other programs or use a smaller model. For api, look at the provider status.
+          action: For local, close other programs or use a smaller model. For the others, look at the provider status.
       - alert: HighDailyCost
         expr: sum(increase(crosstown_cost_usd_total[1d])) > 1
         annotations:

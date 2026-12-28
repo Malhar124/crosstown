@@ -3,7 +3,7 @@
   "queries": 100,
   "models": {
     "local": "ollama_chat/llama3.2:3b",
-    "api": "groq/openai/gpt-oss-120b",
+    "medium": "groq/openai/gpt-oss-120b",
     "judge": "gemini/gemini-3.5-flash-lite"
   },
   "threshold": 0.25,
@@ -13,21 +13,21 @@
       "cost_usd": 0.010464900000000001,
       "first_token_p50_ms": 370.5,
       "first_token_p95_ms": 510.2,
-      "api_share": 0.36
+      "cloud_share": 0.36
     },
     "local": {
       "quality": 77.15,
       "cost_usd": 0.0,
       "first_token_p50_ms": 355.5,
       "first_token_p95_ms": 514.7,
-      "api_share": 0.0
+      "cloud_share": 0.0
     },
-    "api": {
+    "medium": {
       "quality": 99.6,
       "cost_usd": 0.03868575,
       "first_token_p50_ms": 417.5,
       "first_token_p95_ms": 560.65,
-      "api_share": 1.0
+      "cloud_share": 1.0
     }
   },
   "saving": 0.7294895407223589,

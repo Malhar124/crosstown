@@ -24,9 +24,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import config as settings
 from .breaker import Breaker
 from .district import Place, ask_model, place_in_chat
-from .models import FakeModel, LiteLLMModel, Messages, Model, Switchable
-from .recovery import NAMES, Attempt, Backend, run
-from .router import Mode, Route, Target, estimate_tokens, route
+from .models import FakeModel, LiteLLMModel, Messages, Model, Switchable, has_key
+from .recovery import Attempt, Backend, run
+from .router import SIZES, Mode, Route, Target, estimate_tokens, route
 from .store import PRICE_VERSION, Price, Store
 from .telemetry import Telemetry
 
@@ -114,18 +114,16 @@ def history(messages: list[dict[str, Any]]) -> Messages:
     return result
 
 
-def used_api(messages: list[dict[str, Any]]) -> bool:
-    """True if the last answer used the API model, or tried to. The last message is the new question."""
+def selected_before(messages: list[dict[str, Any]]) -> Target | None:
+    """The model that was selected for the last answer. The last message is the new question."""
     parts = messages[-2]["parts"] if len(messages) > 1 else []
-    return any(
-        part["type"] in ("data-route", "data-notice") and part["data"]["target"] == "api" for part in parts
-    )
+    tried = (part["data"]["target"] for part in parts if part["type"] in ("data-route", "data-notice"))
+    return next(tried, None)
 
 
 def make_model(name: str, target: Target, config: settings.Config) -> Model:
     if name == "fake":
-        fake_name = "fake-cloud" if target == "api" else "fake-local"
-        return FakeModel(fake_name, wait=0.3, token_delay=0.05)
+        return FakeModel(f"fake-{target}", wait=0.3, token_delay=0.05)
     if target == "local":
         options = {
             "api_base": config.ollama_url,
@@ -135,8 +133,18 @@ def make_model(name: str, target: Target, config: settings.Config) -> Model:
             "think": False,  # some models use all their output tokens to think, and give an empty answer
         }
     else:
-        options = {"max_tokens": config.api_output}
+        options = {"max_tokens": config.cloud_output}
     return LiteLLMModel(name, options)
+
+
+def set_up_models(config: settings.Config) -> dict[Target, Model]:
+    """The models that can answer. A model without a key is not one of them."""
+    names: dict[Target, str] = {size: getattr(config, f"{size}_model") for size in SIZES}
+    return {
+        size: make_model(name, size, config)
+        for size, name in names.items()
+        if name != "none" and has_key(name)
+    }
 
 
 async def load_local_model(config: settings.Config) -> None:
@@ -162,22 +170,29 @@ def create_app(
     store = Store(config.db)
     store.place_old_requests()
     telemetry = Telemetry()
-    local = models["local"] if models else make_model(config.local_model, "local", config)
-    api = models["api"] if models else make_model(config.api_model, "api", config)
-    switch = Switchable(api) if config.dev else None
+    ready = dict(models or set_up_models(config))
+    if not ready:
+        raise SystemExit("No model is set up. Add a key to .env, or set CROSSTOWN_LOCAL_MODEL.")
+    largest = max(ready, key=SIZES.index)
+    switches: dict[Target, Switchable] = {}
+    if config.dev:
+        switches = {target: Switchable(model) for target, model in ready.items() if target != "local"}
+    limits = {"local": config.local_limit_s, "large": config.large_limit_s}
     backends: dict[Target, Backend] = {
-        "local": Backend(local, Breaker(), config.local_limit_s),
-        "api": Backend(switch or api, Breaker(), config.api_limit_s),
+        target: Backend(switches.get(target, model), Breaker(), limits.get(target, config.cloud_limit_s))
+        for target, model in ready.items()
     }
-    api_price = store.price(api.name)
-    if api_price is None:
-        log.warning("No list price for %s. Its cost shows as 0. Add it in store.py.", api.name)
-    prices: dict[Target, Price | None] = {"local": None, "api": api_price}
+    prices: dict[Target, Price | None] = {
+        target: None if target == "local" else store.price(model.name) for target, model in ready.items()
+    }
+    for target, price in prices.items():
+        if target != "local" and price is None:
+            log.warning("No list price for %s. Its cost shows as 0. Add it in store.py.", ready[target].name)
 
     running: dict[str, Live] = {}
     # The local model finds a district after the answer. A new question stops it, so it delays no answer.
     # The evaluation turns the fallback off, and it must measure only its own calls.
-    can_ask = config.fallback and local.name.startswith("ollama")
+    can_ask = config.fallback and "local" in ready and ready["local"].name.startswith("ollama")
     finding: set[asyncio.Task[None]] = set()
     closing = asyncio.Event()
 
@@ -192,7 +207,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         warm = None
-        if models is None and config.local_model.startswith("ollama"):
+        if models is None and "local" in ready and ready["local"].name.startswith("ollama"):
             warm = asyncio.create_task(load_local_model(config))
         yield
         for task in (warm, *finding):
@@ -226,12 +241,9 @@ def create_app(
         with telemetry.tracer.start_as_current_span("route", context=parent) as span:
             span.set_attributes({"crosstown.score": decision.score, "crosstown.selected": decision.target})
 
-        other: Target = "local" if decision.target == "api" else "api"
-        fits = other == "api" or prompt_size(messages) <= local_limit
-        # The user selects the local model to keep a question on this computer, so the cloud is no substitute.
-        can_change = config.fallback and fits and chat.mode != "local"
-        order: list[Target] = [decision.target, other] if can_change else [decision.target]
-        too_long = "" if fits else " The chat is too long for the local model. Start a new chat."
+        order = decision.order if config.fallback else decision.order[:1]
+        no_local = "local" in ready and "local" not in decision.order
+        too_long = " The chat is too long for the local model. Start a new chat." if no_local else ""
         parts: list[dict[str, Any]] = []
         attempts: list[Attempt] = []
         call_span = None
@@ -267,7 +279,7 @@ def create_app(
                 "input_tokens": sum(a.input_tokens for a in attempts),
                 "output_tokens": sum(a.output_tokens for a in attempts),
                 "cost_usd": round(sum(a.cost_usd for a in attempts), 10),
-                "price_version": api_price.version if api_price else PRICE_VERSION,
+                "price_version": price.version if (price := prices[last.target]) else PRICE_VERSION,
                 "trace_id": trace_id,
             }
             data(
@@ -319,8 +331,8 @@ def create_app(
                                 "model": attempt.model,
                                 "score": decision.score,
                                 "reason": decision.reason
-                                if attempt.target == decision.target
-                                else f"The {NAMES[decision.target]} did not complete the answer.",
+                                if len(attempts) == 1
+                                else f"The {attempts[-2].target} model did not complete the answer.",
                                 "place": asdict(place),
                             },
                         )
@@ -342,7 +354,7 @@ def create_app(
                             call_span.end()
                             call_span = None
                         if attempt.outcome != "ok":
-                            if attempt.target == order[0] and len(order) > 1:
+                            if attempt.target != order[-1]:
                                 telemetry.fallbacks.add(1, {"from": attempt.target})
                                 root.add_event("fallback", {"crosstown.from": attempt.target})
                             yield data(
@@ -351,7 +363,8 @@ def create_app(
                                     "target": attempt.target,
                                     "kind": attempt.outcome,
                                     "tokens": attempt.output_tokens,
-                                    "text": f"The {NAMES[attempt.target]} {attempt.error}." + too_long,
+                                    "text": f"The {attempt.target} model {attempt.error}."
+                                    + (too_long if attempt.target == order[-1] else ""),
                                 },
                             )
         except asyncio.CancelledError:
@@ -380,6 +393,8 @@ def create_app(
     async def chat(body: ChatRequest) -> StreamingResponse:
         if not body.message.text:
             raise HTTPException(422, "The question is empty.")
+        if body.mode != "auto" and body.mode not in ready:
+            raise HTTPException(422, f"The {body.mode} model is not set up.")
         while live := running.get(body.id):
             await live.stop()
         for task in finding:
@@ -393,7 +408,8 @@ def create_app(
             prompt_tokens=prompt_size(messages),
             local_limit=local_limit,
             threshold=config.threshold,
-            after_api=used_api(saved),
+            before=selected_before(saved),
+            available=ready,
         )
         place = place_question(body.id, body.message.text, first=len(saved) == 1)
         live = running[body.id] = Live(answer(body, decision, messages, place))
@@ -446,7 +462,8 @@ def create_app(
 
     @app.get("/costs")
     async def get_costs() -> dict[str, Any]:
-        return {"model": api.name, "price": api_price, "days": store.costs(api_price)}
+        price, name = prices[largest], ready[largest].name
+        return {"target": largest, "model": name, "price": price, "days": store.costs(largest, price)}
 
     @app.get("/evals")
     def get_evals() -> dict[str, Any] | None:
@@ -457,19 +474,21 @@ def create_app(
         return {
             "dev": config.dev,
             "traces": telemetry.exporting,
-            "connected": switch.connected if switch else True,
+            "connected": all(switch.connected for switch in switches.values()),
+            "models": {target: model.name for target, model in ready.items()},
             "available": {target: b.breaker.blocked() is None for target, b in backends.items()},
             "retry_s": {target: round(b.breaker.wait(), 1) for target, b in backends.items()},
         }
 
-    if switch:
+    if config.dev:
 
         @app.post("/dev/cloud")
         async def set_cloud(body: CloudSwitch) -> dict[str, bool]:
-            switch.connected = body.connected
-            if body.connected:
-                backends["api"].breaker.success()
-            return {"connected": switch.connected}
+            for target, switch in switches.items():
+                switch.connected = body.connected
+                if body.connected:
+                    backends[target].breaker.success()
+            return {"connected": body.connected}
 
     return app
 

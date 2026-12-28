@@ -4,7 +4,17 @@ import { test } from "node:test";
 import { markMath, sections } from "./answer.ts";
 import { chatPath, keepChat } from "./chat.ts";
 import { COLOR, SHAPE_NAMES } from "./draw.ts";
-import { type Attempt, dollars, type RequestRow, type Target, type UsageData } from "./gateway.ts";
+import {
+  type Attempt,
+  dollars,
+  modelState,
+  provider,
+  type RequestRow,
+  shortModel,
+  type Status,
+  type Target,
+  type UsageData,
+} from "./gateway.ts";
 import { City, DISTRICTS, liveBuilding, night, toBuilding, towerHeight, towerWidth } from "./skyline.ts";
 
 const row = (id: string, change: Partial<RequestRow> = {}): RequestRow => ({
@@ -13,11 +23,11 @@ const row = (id: string, change: Partial<RequestRow> = {}): RequestRow => ({
   chat_id: "c",
   created_at: 0,
   query: "q",
-  selected: "api",
-  answered: "api",
+  selected: "medium",
+  answered: "medium",
   outcome: "ok",
   cost_usd: 0,
-  attempts: [call("api", "ok", 0, 3000, 90)],
+  attempts: [call("medium", "ok", 0, 3000, 90)],
   district: "tech",
   building: "server",
   ...change,
@@ -42,20 +52,20 @@ test("the height of a tower is its time, and the width is its tokens", () => {
 });
 
 test("a lost answer keeps its tower, and the next model has its own time", () => {
-  const attempts = [call("api", "interrupted", 0, 2000, 80), call("local", "ok", 2000, 7000, 60)];
+  const attempts = [call("medium", "interrupted", 0, 2000, 80), call("local", "ok", 2000, 7000, 60)];
   assert.deepEqual(toBuilding(row("r", { attempts, answered: "local", total_ms: 7000 })).towers, [
-    { target: "api", seconds: 2, tokens: 80 },
+    { target: "medium", seconds: 2, tokens: 80 },
     { target: "local", seconds: 5, tokens: 60 },
   ]);
 });
 
 test("a model that wrote no text has no tower, and a request without text has one", () => {
-  const slow = [call("api", "failed", 0, 5000, 0), call("local", "ok", 5000, 6000, 10)];
+  const slow = [call("medium", "failed", 0, 5000, 0), call("local", "ok", 5000, 6000, 10)];
   assert.deepEqual(toBuilding(row("r", { attempts: slow, total_ms: 6000 })).towers, [
     { target: "local", seconds: 6, tokens: 10 },
   ]);
   const failed = toBuilding(row("r", { attempts: slow.slice(0, 1), answered: null, outcome: "failed", total_ms: 5000 }));
-  assert.deepEqual([failed.complete, failed.towers], [false, [{ target: "api", seconds: 5, tokens: 0 }]]);
+  assert.deepEqual([failed.complete, failed.towers], [false, [{ target: "medium", seconds: 5, tokens: 0 }]]);
 });
 
 test("an unknown district is the town, and a deleted chat has no building", () => {
@@ -187,10 +197,10 @@ test("the far city has more light at night", () => {
 });
 
 test("an interrupted answer has two sections", () => {
-  const route = (target: "api" | "local") => ({ target, model: "m", score: 0.7, reason: "r" });
-  const notice = { target: "api" as const, kind: "interrupted" as const, tokens: 2, text: "lost" };
+  const route = (target: "medium" | "local") => ({ target, model: "m", score: 0.7, reason: "r" });
+  const notice = { target: "medium" as const, kind: "interrupted" as const, tokens: 2, text: "lost" };
   const result = sections([
-    { type: "data-route", data: route("api") },
+    { type: "data-route", data: route("medium") },
     { type: "text", text: "one two" },
     { type: "data-notice", data: notice },
     { type: "data-route", data: route("local") },
@@ -199,15 +209,46 @@ test("an interrupted answer has two sections", () => {
   assert.deepEqual(
     result.sections.map((s) => [s.route?.target, s.text, s.notice?.kind]),
     [
-      ["api", "one two", "interrupted"],
+      ["medium", "one two", "interrupted"],
       ["local", "three", undefined],
     ],
   );
 });
 
 test("a skipped model gives a notice without a route", () => {
-  const notice = { target: "api" as const, kind: "skipped" as const, tokens: 0, text: "pause" };
+  const notice = { target: "medium" as const, kind: "skipped" as const, tokens: 0, text: "pause" };
   assert.deepEqual(sections([{ type: "data-notice", data: notice }]).sections, [{ text: "", notice }]);
+});
+
+test("the model name and its provider are short", () => {
+  const names = ["groq/openai/gpt-oss-120b", "openrouter/z-ai/glm-5.3:free", "ollama_chat/llama3.2:3b", "fake-small"];
+  assert.deepEqual(names.map(shortModel), ["gpt-oss-120b", "glm-5.3", "llama3.2:3b", "fake-small"]);
+  assert.deepEqual(names.map(provider), ["Groq", "OpenRouter", undefined, undefined]);
+});
+
+const status = (available: Status["available"], change: Partial<Status> = {}): Status => ({
+  dev: false,
+  traces: false,
+  connected: true,
+  models: Object.fromEntries(Object.keys(available).map((target) => [target, "m"])),
+  available,
+  retry_s: Object.fromEntries(Object.entries(available).map(([target, up]) => [target, up ? 0 : 9])),
+  ...change,
+});
+
+test("the cloud is lost only when none of its models can answer", () => {
+  const all = { local: true, small: true, medium: true, large: true };
+  assert.deepEqual(modelState(status(all)).ready, ["local", "small", "medium", "large"]);
+  const one = modelState(status({ ...all, small: false }), ["medium"]);
+  assert.deepEqual([one.closed, one.lost, one.retry], [["small", "medium"], false, 0]);
+  const none = modelState(status({ local: true, small: false, medium: false }));
+  assert.deepEqual([none.closed, none.lost, none.retry], [["small", "medium"], true, 9]);
+  assert.equal(modelState(status(all, { connected: false })).lost, true);
+});
+
+test("a larger model is offered only if it can answer", () => {
+  const { larger } = modelState(status({ local: true, small: true, medium: false, large: true }));
+  assert.deepEqual((["local", "small", "large"] as const).map(larger), ["small", "large", undefined]);
 });
 
 test("cost text never shows a real cost as zero", () => {
@@ -220,9 +261,7 @@ test("cost text never shows a real cost as zero", () => {
 test("the canvas colors are the design tokens", () => {
   const css = readFileSync(new URL("../app/tokens.css", import.meta.url), "utf8");
   const token = (name: string) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))?.[1];
-  const { api, ...same } = COLOR;
-  assert.equal(api, token("cloud"));
-  for (const [name, value] of Object.entries(same)) assert.equal(value, token(name), name);
+  for (const [name, value] of Object.entries(COLOR)) assert.equal(value, token(name), name);
 });
 
 test("LaTeX delimiters change to the ones that the Markdown parser knows", () => {

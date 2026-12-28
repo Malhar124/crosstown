@@ -1,6 +1,12 @@
-import pytest
-from crosstown.router import route, score_query
+from functools import partial
 
+import pytest
+from crosstown import router
+from crosstown.router import model_order, score_query
+
+ALL = ("small", "medium", "large", "local")
+TWO = ("medium", "local")
+route = partial(router.route, available=TWO)
 EASY = "What is the capital of France?"
 HARD = "Write a Python function that parses a SQL query, then add a unit test."
 
@@ -13,14 +19,14 @@ def test_easy_query_uses_local_model():
 
 def test_hard_query_uses_api_and_gives_the_reason():
     result = route(HARD)
-    assert result.target == "api"
+    assert result.target == "medium"
     assert "code" in result.reason
 
 
 @pytest.mark.parametrize("query", [EASY, HARD, "word " * 10_000])
-@pytest.mark.parametrize("mode", ["local", "api"])
+@pytest.mark.parametrize("mode", ["local", "small", "medium", "large"])
 def test_manual_selection_always_wins(query, mode):
-    assert route(query, mode=mode).target == mode
+    assert route(query, mode=mode, available=ALL).target == mode
 
 
 def test_manual_local_warns_when_the_chat_is_too_long():
@@ -28,12 +34,12 @@ def test_manual_local_warns_when_the_chat_is_too_long():
 
 
 def test_prompt_longer_than_local_context_uses_api():
-    assert route(EASY, prompt_tokens=3073).target == "api"
+    assert route(EASY, prompt_tokens=3073).target == "medium"
     assert route(EASY, prompt_tokens=3072).target == "local"
 
 
 def test_long_query_uses_api_without_a_token_count():
-    assert route("hello " * 3000).target == "api"
+    assert route("hello " * 3000).target == "medium"
 
 
 @pytest.mark.parametrize(
@@ -60,7 +66,7 @@ def test_score_stays_between_0_and_1():
 
 def test_score_at_the_threshold_uses_api():
     score = route(HARD).score
-    assert route(HARD, threshold=score).target == "api"
+    assert route(HARD, threshold=score).target == "medium"
     assert route(HARD, threshold=score + 0.01).target == "local"
 
 
@@ -69,18 +75,18 @@ def test_score_at_the_threshold_uses_api():
 )
 def test_follow_up_to_a_cloud_answer_uses_api(query):
     assert route(query).target == "local"
-    result = route(query, after_api=True)
-    assert result.target == "api"
-    assert result.reason == "Follow-up to an answer from the cloud model."
+    result = route(query, before="medium")
+    assert result.target == "medium"
+    assert result.reason == "Follow-up to an answer from the medium model."
 
 
 @pytest.mark.parametrize("query", [EASY, "Who wrote Hamlet?", "Name three rivers in Asia."])
 def test_new_subject_after_a_cloud_answer_uses_local_model(query):
-    assert route(query, after_api=True).target == "local"
+    assert route(query, before="medium").target == "local"
 
 
 def test_data_extraction_uses_api():
-    assert route('Extract the date from: "We meet on 14 March." Reply with JSON only.').target == "api"
+    assert route('Extract the date from: "We meet on 14 March." Reply with JSON only.').target == "medium"
 
 
 @pytest.mark.parametrize(
@@ -95,7 +101,7 @@ def test_data_extraction_uses_api():
 )
 def test_writing_and_advice_use_api(query, reason):
     result = route(query)
-    assert (result.target, result.reason) == ("api", f"Hard question: {reason}.")
+    assert (result.target, result.reason) == ("medium", f"Hard question: {reason}.")
 
 
 @pytest.mark.parametrize(
@@ -106,4 +112,39 @@ def test_facts_and_explanations_use_the_local_model(query):
 
 
 def test_manual_local_wins_over_a_follow_up():
-    assert route("make it faster", mode="local", after_api=True).target == "local"
+    assert route("make it faster", mode="local", before="medium").target == "local"
+
+
+@pytest.mark.parametrize(
+    ("size", "available", "order"),
+    [
+        ("small", ALL, ["small", "local", "medium", "large"]),
+        ("medium", ALL, ["medium", "large", "small", "local"]),
+        ("large", ALL, ["large", "medium", "small", "local"]),
+        ("local", ALL, ["local"]),
+        ("small", TWO, ["local", "medium"]),
+        ("large", TWO, ["medium", "local"]),
+    ],
+)
+def test_a_model_that_fails_has_a_fixed_order_of_replacements(size, available, order):
+    assert list(model_order(size, available)) == order
+
+
+def test_size_follows_the_difficulty():
+    many = (
+        "```python\ndef f(x): return x```\nFind the bug. Then prove it. Then write a unit test. Also explain."
+    )
+    assert [route(q, available=ALL).target for q in (EASY, HARD, many)] == ["small", "medium", "large"]
+
+
+def test_long_chat_skips_only_the_local_model():
+    assert route(HARD, prompt_tokens=9000, available=ALL).order == ("medium", "large", "small")
+    assert route(EASY, prompt_tokens=9000, available=ALL).target == "small"
+    result = route(EASY, prompt_tokens=9000, available=TWO)
+    assert (result.target, result.reason) == ("medium", "The chat is too long for the local model.")
+
+
+def test_follow_up_keeps_the_larger_size():
+    assert route("make it faster", before="large", available=ALL).target == "large"
+    assert route("make it faster", before="small", available=ALL).target == "small"
+    assert route(HARD, before="small", available=ALL).target == "medium"

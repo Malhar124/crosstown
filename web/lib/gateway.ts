@@ -3,7 +3,7 @@ import type { UIMessage } from "ai";
 export const GATEWAY = process.env.NEXT_PUBLIC_GATEWAY_URL ?? "http://127.0.0.1:8000";
 const GRAFANA = process.env.NEXT_PUBLIC_GRAFANA_URL ?? "http://localhost:3001";
 
-export type Target = "local" | "api";
+export type Target = "local" | "small" | "medium" | "large";
 export type Mode = "auto" | Target;
 
 /** `district` is null until the local model finds it. `words` are the reason for the selection. */
@@ -59,10 +59,9 @@ export type RequestRow = {
 };
 export type Month = {
   total: number;
-  local: number;
-  api: number;
-  api_local: number;
-  local_api: number;
+  answered: Partial<Record<Target, number>>;
+  /** A different model than the selected one gave the answer. */
+  changed: number;
   unfinished: number;
   cost_usd: number;
 };
@@ -70,14 +69,18 @@ export type Status = {
   dev: boolean;
   traces: boolean;
   connected: boolean;
-  available: Record<Target, boolean>;
+  /** The models that are set up. */
+  models: Partial<Record<Target, string>>;
+  available: Partial<Record<Target, boolean>>;
   /** Seconds until the next call is permitted. */
-  retry_s: Record<Target, number>;
+  retry_s: Partial<Record<Target, number>>;
 };
 export type Costs = {
+  /** The largest model, for the comparison. */
+  target: Target;
   model: string;
   price: { version: string; input_usd: number; output_usd: number } | null;
-  days: { day: string; requests: number; cost_usd: number; api_only_usd: number }[];
+  days: { day: string; requests: number; cost_usd: number; largest_usd: number }[];
 };
 
 export async function get<T>(path: string): Promise<T> {
@@ -86,7 +89,25 @@ export async function get<T>(path: string): Promise<T> {
   return response.json();
 }
 
-export const NAME: Record<Target, string> = { local: "Local model", api: "Cloud model" };
+/** The smallest model is first. */
+export const SIZES: Target[] = ["local", "small", "medium", "large"];
+export const LABEL: Record<Target, string> = { local: "Local", small: "Small", medium: "Medium", large: "Large" };
+
+/** `failed`: models that failed during the present answer, before the gateway gives a new status. */
+export function modelState(status: Status, failed: Target[] = []) {
+  const ready = SIZES.filter((target) => status.models[target]);
+  const cloud = ready.filter((target) => target !== "local");
+  const closed = cloud.filter((t) => !status.connected || !status.available[t] || failed.includes(t));
+  return {
+    ready,
+    closed,
+    /** No cloud model can answer. */
+    lost: closed.length === cloud.length,
+    retry: cloud.length ? Math.min(...cloud.map((target) => status.retry_s[target] ?? 0)) : 0,
+    /** The next larger model that can answer. */
+    larger: (than: Target) => cloud.find((t) => SIZES.indexOf(t) > SIZES.indexOf(than) && !closed.includes(t)),
+  };
+}
 
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
@@ -97,7 +118,10 @@ export function dollars(usd: number): string {
 }
 
 /** "groq/openai/gpt-oss-120b" is "gpt-oss-120b" in the UI. */
-export const shortModel = (model: string) => model.split("/").at(-1) ?? model;
+export const shortModel = (model: string) => model.split("/").at(-1)!.replace(/:free$/, "");
+const PROVIDERS: Record<string, string> = { gemini: "Google", groq: "Groq", openrouter: "OpenRouter" };
+/** The company that gets the question. A local model and a fake model have none. */
+export const provider = (model: string) => PROVIDERS[model.split("/")[0]!];
 
 export function traceUrl(traceId: string): string {
   const tempo = { type: "tempo", uid: "tempo" };

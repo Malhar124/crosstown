@@ -29,7 +29,7 @@ HERE = Path(__file__).parent
 DATA = HERE / "answers"
 GATEWAY = os.environ.get("EVAL_GATEWAY", "http://127.0.0.1:8001")
 JUDGE = os.environ.get("EVAL_JUDGE", "gemini/gemini-3.5-flash-lite")
-TARGETS: tuple[Target, Target] = ("local", "api")
+TARGETS: tuple[Target, Target] = ("local", "medium")
 THRESHOLDS = [round(i * 0.05, 2) for i in range(1, 21)]
 MAX_LOSS = 5.0
 MIN_SAVING = 0.4
@@ -206,9 +206,9 @@ def write_review(answers: dict[Target, dict[str, str]]) -> None:
     for row in read(DATA / "judge.jsonl")[::4][:20]:
         blocks.append(
             f"## {row['id']}\n\n**{prompts[row['id']]}**\n\n- [ ] I agree: local {row['local']:g}, "
-            f"api {row['api']:g}. {row['reason']}\n\n<details><summary>Answers</summary>\n\n"
+            f"medium {row['medium']:g}. {row['reason']}\n\n<details><summary>Answers</summary>\n\n"
             f"### Local\n\n{answers['local'][row['id']]}\n\n"
-            f"### API\n\n{answers['api'][row['id']]}\n\n</details>\n"
+            f"### Medium\n\n{answers['medium'][row['id']]}\n\n</details>\n"
         )
     path.write_text("\n".join(blocks))
 
@@ -217,7 +217,8 @@ def write_review(answers: dict[Target, dict[str, str]]) -> None:
 
 
 def current_router(prompt: str, threshold: float) -> Target:
-    return route(prompt, threshold=threshold).target
+    # shortcut: two models. Add the small and the large one when the saved answers have them.
+    return route(prompt, threshold=threshold, available=TARGETS).target
 
 
 @cache
@@ -257,7 +258,7 @@ def policy(rows: list[Row], choose: Callable[[str], Target]) -> Row:
         "cost_usd": sum(c["cost_usd"] for c in chosen),
         "first_token_p50_ms": statistics.median(times),
         "first_token_p95_ms": statistics.quantiles(times, n=20, method="inclusive")[-1],
-        "api_share": targets.count("api") / len(targets),
+        "cloud_share": 1 - targets.count("local") / len(targets),
     }
 
 
@@ -270,8 +271,8 @@ def curve(rows: list[Row], router: Router = current_router) -> list[Row]:
 
 
 def loss(rows: list[Row], choose: Callable[[str], Target]) -> Row:
-    """Quality points that the router loses against the API only, with a 95% confidence interval."""
-    differences = [row["api"]["quality"] - row[choose(row["prompt"])]["quality"] for row in rows]
+    """Quality points that the router loses against the medium model only, with a 95% confidence interval."""
+    differences = [row["medium"]["quality"] - row[choose(row["prompt"])]["quality"] for row in rows]
     mean = statistics.mean(differences)
     margin = 1.96 * statistics.stdev(differences) / len(differences) ** 0.5
     return {"points": mean, "low": mean - margin, "high": mean + margin}
@@ -279,15 +280,15 @@ def loss(rows: list[Row], choose: Callable[[str], Target]) -> Row:
 
 def tune(data: Path = DATA) -> float:
     rows = load(data, "tune")
-    api = policy(rows, lambda _: "api")
+    medium = policy(rows, lambda _: "medium")
     print("threshold  quality  loss   saving")
     points = curve(rows)
     for p in points:
         print(
-            f"{p['threshold']:9.2f} {p['quality']:8.1f} {api['quality'] - p['quality']:5.1f}"
-            f" {1 - p['cost_usd'] / api['cost_usd']:8.0%}"
+            f"{p['threshold']:9.2f} {p['quality']:8.1f} {medium['quality'] - p['quality']:5.1f}"
+            f" {1 - p['cost_usd'] / medium['cost_usd']:8.0%}"
         )
-    good = [p for p in points if api["quality"] - p["quality"] <= MAX_LOSS]
+    good = [p for p in points if medium["quality"] - p["quality"] <= MAX_LOSS]
     if good:
         best = min(good, key=lambda p: (p["cost_usd"], -p["quality"]))
     else:
@@ -308,7 +309,7 @@ def final(data: Path = DATA, output: Path = HERE / "results.json") -> None:
     policies = {
         "router": policy(rows, router),
         "local": policy(rows, lambda _: "local"),
-        "api": policy(rows, lambda _: "api"),
+        "medium": policy(rows, lambda _: "medium"),
     }
     judges = {row["judge"] for row in read(data / "judge.jsonl")}
     results = {
@@ -317,7 +318,7 @@ def final(data: Path = DATA, output: Path = HERE / "results.json") -> None:
         "models": {**{t: rows[0][t]["model"] for t in TARGETS}, "judge": ", ".join(sorted(judges))},
         "threshold": THRESHOLD,
         "policies": policies,
-        "saving": 1 - policies["router"]["cost_usd"] / policies["api"]["cost_usd"],
+        "saving": 1 - policies["router"]["cost_usd"] / policies["medium"]["cost_usd"],
         "loss": loss(rows, router),
         "curve": curve(rows),
         "targets": {"saving": MIN_SAVING, "loss": MAX_LOSS},
@@ -338,8 +339,8 @@ def check(data: Path = DATA, router: Router = current_router) -> None:
 def main() -> None:
     match sys.argv[1:]:
         case ["collect"]:
-            collect(["local", "api"])
-        case ["collect", "local" | "api" as target]:
+            collect(list(TARGETS))
+        case ["collect", "local" | "medium" as target]:
             collect([target])
         case ["judge"]:
             asyncio.run(judge())

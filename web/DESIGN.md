@@ -10,7 +10,8 @@ Use only the values in `app/tokens.css`. Do not add a color, font size, space, o
 
 **Color**
 - Neutral colors use one warm hue. Change only the lightness.
-- Red is the cloud model, green is the local model, yellow is the router. A word always gives the same information.
+- Each model has one color: green is local, blue is small, red is medium, lilac is large. Yellow is the router. A word
+  always gives the same information.
 - No shadows and no gradients. If you add one: tint the shadow with the background hue, and ease the gradient.
 - To fade elements that overlap, fade the parent.
 

@@ -99,7 +99,7 @@ def test_judge_waits_at_the_rate_limit():
 
 @pytest.fixture
 def saved(tmp_path, monkeypatch):
-    """Invented answers: the API is always correct, and the local model is wrong on code and mathematics."""
+    """Invented answers: the medium model is always correct, and the local model is wrong on code."""
     rows = [
         {
             "id": f"{kind}-{i}",
@@ -115,12 +115,12 @@ def saved(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "queries", lambda: rows)
     for target in run.TARGETS:
         for row in rows[:10]:
-            good = target == "api" or row["kind"] == "fact"
+            good = target == "medium" or row["kind"] == "fact"
             answer = {
                 "id": row["id"],
                 "model": target,
                 "text": f"Answer: {'yes' if good else 'no'}",
-                "cost_usd": 0.001 if target == "api" else 0,
+                "cost_usd": 0.001 if target == "medium" else 0,
                 "first_token_ms": 300,
             }
             run.append(tmp_path / f"{target}.jsonl", answer)
@@ -144,7 +144,7 @@ def test_check_stops_when_answers_are_missing(tmp_path):
 
 def test_tuning_selects_the_cheapest_threshold_with_a_small_loss(saved):
     best = run.tune(saved)
-    assert run.current_router("Write a Python function with SQL 1", best) == "api"
+    assert run.current_router("Write a Python function with SQL 1", best) == "medium"
     assert run.current_router("Name a city 1", best) == "local"
 
 

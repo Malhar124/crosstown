@@ -1,3 +1,4 @@
+import { LABEL, SIZES, type Target } from "./gateway.ts";
 import { BUILDING_NAME, type City, DISTRICTS, type Lot, PAIR, signalX, towerHeight, towerWidth, type View } from "./skyline.ts";
 
 /** A canvas cannot read CSS variables. A test compares these values with tokens.css. */
@@ -8,8 +9,10 @@ export const COLOR = {
   line: "#34332f",
   muted: "#cbc6b6",
   text: "#f3efe2",
-  api: "#ff4a2e",
   local: "#4fe07f",
+  small: "#4d8dff",
+  medium: "#ff4a2e",
+  large: "#e7a6ff",
   router: "#ffc92e",
   strike: "#cfe6ff",
 };
@@ -30,7 +33,7 @@ const DARK = Object.fromEntries(
 const HEIGHT = 650;
 export const GROUND = 548;
 const TRUNK = GROUND + 30;
-const TRACK = { api: GROUND + 18, local: GROUND + 42 };
+const TRACK: Record<Target, number> = { large: GROUND + 9, medium: GROUND + 20, small: GROUND + 31, local: GROUND + 42 };
 export const SIGN = { top: GROUND + 55, height: 27 };
 const STREET = 46;
 /** The far city repeats after this distance. */
@@ -53,7 +56,10 @@ export type Scene = Frame & {
   dark: number;
   /** 0 during the day and 1 at night. */
   night: number;
-  /** The cloud model is not available. `retry` is the time until the next try. */
+  /** The models that are set up, and the ones of them that are not available. */
+  models: Target[];
+  closed: Target[];
+  /** No cloud model is available. `retry` is the time until the next try. */
   lost: boolean;
   retry: number;
   /** Seconds after the lightning strike, or undefined. */
@@ -429,12 +435,13 @@ const lamp = (g: G, x: number, s: number) => {
 };
 
 function sky(g: G, scene: Scene) {
-  const { width, top, time, dark } = scene;
+  const { width, top, time, dark, closed } = scene;
+  const cloud = scene.models.filter((target) => target !== "local");
   const strip = scene.scale < 0.6;
   for (let i = 0; i < 90 * scene.night; i++)
     if (noise(i + Math.floor(time / 2 + noise(i) * 3)) > 0.2)
       fill(g, noise(i * 3) * width, top + noise(i * 5) * (strip ? 200 : 330), 1.6, 1.6, COLOR.muted);
-  // The disc is the cloud model.
+  // The disc is the cloud. Each model has its stripes, and they are dark while the model is not available.
   const r = strip ? 60 : 78;
   const x = width - r - 60;
   // Below the buttons of the header, which end at 80 px.
@@ -444,14 +451,15 @@ function sky(g: G, scene: Scene) {
   g.arc(x, y, r, 0, 7);
   g.clip();
   fill(g, x - r, y - r, 2 * r, 2 * r, COLOR.bg);
-  g.globalAlpha = 1 - dark * 0.82;
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 10 && cloud.length; i++) {
+    const target = cloud[i % cloud.length]!;
+    g.globalAlpha = closed.includes(target) ? 0.18 : 1 - dark * 0.82;
     const part = ((i * 16 + (dark > 0.5 ? 0 : time * 6)) % 160) / 160;
-    fill(g, x - r, y - r + part * 2 * r, 2 * r, 2 + 10 * (1 - part), COLOR.api);
+    fill(g, x - r, y - r + part * 2 * r, 2 * r, 2 + 10 * (1 - part), COLOR[target]);
   }
   g.restore();
   g.globalAlpha = 1 - dark * 0.5;
-  g.strokeStyle = COLOR.api;
+  g.strokeStyle = COLOR.muted;
   g.lineWidth = 1.6;
   if (dark > 0.5) g.setLineDash([3, 7]);
   g.beginPath();
@@ -463,7 +471,8 @@ function sky(g: G, scene: Scene) {
 }
 
 function tracks(g: G, scene: Scene, bright: (lot: Lot) => boolean) {
-  const { width, city, scale, lost, time } = scene;
+  const { width, city, scale, lost, closed, time } = scene;
+  const models = SIZES.filter((target) => scene.models.includes(target)).reverse();
   const camera = city.camera ?? 0;
   const stop = signalX(width);
   const words = scale >= 0.6;
@@ -479,9 +488,9 @@ function tracks(g: G, scene: Scene, bright: (lot: Lot) => boolean) {
   for (let x = -(((camera % 58) + 58) % 58); x < width; x += 58) fill(g, x, TRACK.local, 3, 400, COLOR.line);
 
   g.lineWidth = 2.5;
-  for (const target of ["local", "api"] as const) {
-    g.strokeStyle = target === "api" && lost ? DARK.api : COLOR[target];
-    if (target === "api" && lost) g.setLineDash([6, 9]);
+  for (const target of models) {
+    g.strokeStyle = (closed.includes(target) ? DARK : COLOR)[target];
+    if (closed.includes(target)) g.setLineDash([6, 9]);
     g.beginPath();
     path(g, stop, TRUNK, stop + 34, TRACK[target], width, TRACK[target]);
     g.stroke();
@@ -508,20 +517,21 @@ function tracks(g: G, scene: Scene, bright: (lot: Lot) => boolean) {
     if (lost) {
       const text = `Cloud line closed${scene.retry > 0 ? `. Next try in ${Math.ceil(scene.retry)} s` : ""}`;
       g.font = `700 ${size}px ${scene.font}`;
-      label(text, Math.max(stop + 50, width - g.measureText(text).width - 24), TRACK.api + size * 0.35, COLOR.text);
+      label(text, Math.max(stop + 50, width - g.measureText(text).width - 24), TRACK.medium + size * 0.35, COLOR.text);
     }
   }
 
   // The signal is the router.
   const train = city.train;
-  const top = GROUND - 102;
-  fill(g, stop - 15, top + 40, 3, TRUNK - top - 40, COLOR.muted);
-  fill(g, stop - 26, top, 25, 42, COLOR.bg);
+  const high = 4 + 19 * models.length;
+  const top = GROUND - 60 - high;
+  fill(g, stop - 15, top + high - 2, 3, TRUNK - top - high + 2, COLOR.muted);
+  fill(g, stop - 26, top, 25, high, COLOR.bg);
   g.strokeStyle = COLOR.muted;
   g.lineWidth = 1.6;
-  g.strokeRect(stop - 26, top, 25, 42);
-  (["api", "local"] as const).forEach((target, i) => {
-    const waits = train && !train.target && Math.floor(time * 6) % 2 === i;
+  g.strokeRect(stop - 26, top, 25, high);
+  models.forEach((target, i) => {
+    const waits = train && !train.target && Math.floor(time * 6) % models.length === i;
     g.beginPath();
     g.arc(stop - 13.5, top + 11.5 + i * 19, 6.5, 0, 7);
     g.fillStyle = train?.target === target ? COLOR[target] : waits ? COLOR.router : COLOR.line;
@@ -529,12 +539,8 @@ function tracks(g: G, scene: Scene, bright: (lot: Lot) => boolean) {
   });
   if (!train) return;
   if (words) {
-    const [text, color] = !train.target
-      ? ["Router", COLOR.router]
-      : train.target === "api"
-        ? ["Cloud", COLOR.api]
-        : ["Local", COLOR.local];
-    label(text!, stop + 8, top + 26, color!);
+    const text = train.target ? LABEL[train.target] : "Router";
+    label(text, stop + 8, GROUND - 76, COLOR[train.target ?? "router"]);
   }
   for (let car = 0; car < 3; car++) {
     const x = train.x - car * 33 - 30;
@@ -545,7 +551,7 @@ function tracks(g: G, scene: Scene, bright: (lot: Lot) => boolean) {
   }
 }
 
-/** Tokens come from the disc for the cloud model, and from the ground for the local model. */
+/** Tokens come from the disc for a cloud model, and from the ground for the local model. */
 function tokens(g: G, scene: Scene, disc: { x: number; y: number }) {
   for (const view of scene.city.views.values()) {
     const tower = view.shown.at(-1);
@@ -553,7 +559,7 @@ function tokens(g: G, scene: Scene, disc: { x: number; y: number }) {
     const x = view.x - (scene.city.camera ?? 0);
     const roof = GROUND - towerHeight(tower.seconds) - 6;
     const middle = x + towerWidth(tower.tokens) / 2;
-    if (view.building.towers.at(-1)?.target === "api") {
+    if (view.building.towers.at(-1)?.target !== "local") {
       for (let i = 0; i < 9; i++) {
         const part = (scene.time * 0.8 + i / 9) % 1;
         const from = disc.y + 16;
@@ -621,7 +627,7 @@ export function draw(g: G, scene: Scene) {
 
 /** The text for the building at the pointer. */
 export function describe({ query, kind, towers, complete }: View["building"], shown: View["shown"]): string {
-  const models = towers.map(({ target }) => (target === "api" ? "cloud" : "local")).join(", then ");
+  const models = towers.map(({ target }) => target).join(", then ");
   const sum = (key: "seconds" | "tokens") => shown.reduce((total, tower) => total + tower[key], 0);
   const end = complete ? "" : ", not complete";
   return `${query} (${BUILDING_NAME[kind] ?? "Building"}: ${models}, ${sum("seconds").toFixed(1)} s, ${Math.round(sum("tokens"))} tokens${end})`;

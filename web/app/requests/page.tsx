@@ -4,15 +4,15 @@ import { connection } from "next/server";
 import { BigNumber } from "@/components/BigNumber";
 import { Header } from "@/components/Header";
 import { Timeline } from "@/components/Timeline";
-import { dollars, get, type Month, type RequestRow, seconds } from "@/lib/gateway";
+import { dollars, get, LABEL, type Month, type RequestRow, seconds, SIZES } from "@/lib/gateway";
 
 const time = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 function model({ outcome, selected, answered }: RequestRow): [string, string] {
   if (outcome === "stopped") return ["Stopped", "muted"];
-  if (!answered) return ["No answer", "cloud"];
-  if (answered === selected) return answered === "api" ? ["Cloud", "cloud"] : ["Local", "local"];
-  return [answered === "local" ? "Cloud, then local" : "Local, then cloud", "router"];
+  if (!answered) return ["No answer", "muted"];
+  if (answered === selected) return [LABEL[answered], answered];
+  return [`${LABEL[selected]}, then ${answered}`, "router"];
 }
 
 export const metadata: Metadata = {
@@ -32,9 +32,13 @@ export default async function RequestsPage() {
         <div className="summary">
           <p>requests this month</p>
           <p>
-            <span className="local">{month.local} local</span>, <span className="cloud">{month.api} cloud</span>
-            {month.api_local > 0 && <span className="router">, {month.api_local} cloud, then local</span>}
-            {month.local_api > 0 && <span className="router">, {month.local_api} local, then cloud</span>}
+            {SIZES.filter((size) => month.answered[size]).map((size, i) => (
+              <span key={size} className={size}>
+                {i > 0 && ", "}
+                {month.answered[size]} {size}
+              </span>
+            ))}
+            {month.changed > 0 && <span className="router">, {month.changed} with a change of model</span>}
             {month.unfinished > 0 && <span className="muted">, {month.unfinished} not completed</span>}
           </p>
           <p>{dollars(month.cost_usd)} in total</p>

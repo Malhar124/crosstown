@@ -1,1 +1,1 @@
-Crosstown: easy questions go to a local model, hard questions go to a cloud model.
+Crosstown: easy questions go to a small model, hard questions go to a larger one.

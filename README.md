@@ -1,7 +1,8 @@
 # Crosstown
 
-Crosstown is a chat application. It sends easy questions to a model on your Mac and hard questions to a cloud model.
-It shows the cost and the latency live, and it continues to work when a model fails.
+Crosstown is a chat application. It sends easy questions to a small model and hard questions to a larger model. Each
+model is from a different provider, so one free limit does not stop the others. It shows the cost and the latency live,
+and it continues to work when a model fails.
 
 ![The cloud connection fails during an answer. The partial text stays, and the local model starts below it.](docs/connection-lost.png)
 
@@ -16,12 +17,21 @@ make setup   # locked dependencies, the local model (2 GB), and a new .env file
 make dev     # then open http://localhost:3000
 ```
 
-Put a free [Groq key](https://console.groq.com/keys) in `.env` as `GROQ_API_KEY`. Without a key, the local model
-answers everything. Groq can use your prompts, so do not send private data.
+Each key in `.env` adds one model. Without a key, the local model answers everything.
+
+| Size | Model | Free key | Free limit |
+| --- | --- | --- | --- |
+| Small | Gemini 2.5 Flash-Lite | [Google](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | See AI Studio |
+| Medium | gpt-oss-120b | [Groq](https://console.groq.com/keys), `GROQ_API_KEY` | 100 requests a day |
+| Large | GLM-5.3 | [OpenRouter](https://openrouter.ai/settings/keys), `OPENROUTER_API_KEY` | 50 requests a day |
+| Local | llama3.2:3b in Ollama | None | None |
+
+The limits are from 2026-12-28. The free tiers can use your prompts, so do not send private data. Google does not permit
+its free tier in an application for users in the EEA, Switzerland, or the UK.
 
 | Command | Result |
 | --- | --- |
-| `make demo` | Two fake models: no key and no Ollama. Has the "Disconnect the cloud" button. |
+| `make demo` | Four fake models: no key and no Ollama. Has the "Disconnect the cloud" button. |
 | `make start` | All services, with traces, metrics, and alerts in Docker. Grafana: http://localhost:3001 |
 | `make test` / `make lint` | All tests / the linter and type checkers |
 | `make eval` | Get and rate the evaluation answers |
@@ -36,33 +46,43 @@ flowchart TD
   subgraph G[Gateway, FastAPI]
     R[1. Router] --> C[2. Recovery] --> M[3. Model client, LiteLLM] --> L[4. Cost ledger, SQLite]
   end
-  G -->|easy| O[Local model, Ollama]
-  G -->|hard| A[Cloud model, Groq]
+  G -->|easy| S[Small model, Google]
+  G -->|hard| A[Medium model, Groq]
+  G -->|many difficult parts| B[Large model, OpenRouter]
+  G -->|private, or the others fail| O[Local model, Ollama]
   G -->|traces, metrics| T[Collector, Tempo, Prometheus, Grafana]
 ```
 
 **Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, data extraction,
-writing, advice, many instructions, and long input. A score at or above the threshold goes to the cloud. A manual
-selection always wins.
-A chat that is too long for the local model goes to the cloud. A follow-up such as "make it faster" to a cloud answer
-also goes to the cloud. "Try the cloud" below a local answer corrects a wrong selection.
+writing, advice, many instructions, and long input. Below the threshold, the small model answers. At or above it, the
+medium model answers. Only the highest score, 1.0, goes to the large model, because its free limit is small. This value
+is not measured yet. A manual selection always wins. A follow-up such as "make it faster" stays with the model
+of the last question, if that model is larger. "Try Medium" below an answer of the small model corrects a wrong selection.
 
 **Chats.** The History page searches, opens, and deletes chats. You can copy an answer or its code, edit your last
 question, and get a new answer. A deleted chat loses all its text, but its time and cost stay in the totals. "Details"
 below an answer shows why the router selected the model, and the time and cost. The Activity pages have the requests,
 costs, and tests.
 
-**Recovery** (`recovery.py`, `breaker.py`). Each request tries one fallback, one time only.
+**Recovery** (`recovery.py`, `breaker.py`). Each request tries each model one time only, in this order:
+
+| Selected | Then |
+| --- | --- |
+| Small | Local, medium, large |
+| Medium | Large, small, local |
+| Large | Medium, small, local |
+| Local | None. The question never goes to a provider |
+
+A model that is not set up is not in the list. The local model is not in it if the chat is too long for it.
 
 | Failure | Action |
 | --- | --- |
-| No token in the limit (cloud 5 s, local 60 s) | Cancel the call and start the other model |
-| Error before the first token | Start the other model and show a notice |
+| No token in the limit (small and medium 5 s, large 20 s, local 60 s) | Cancel the call and start the next model |
+| Error before the first token | Start the next model and show a notice |
 | Error after some tokens | Keep the partial text and start a new answer below it |
-| HTTP 429 | Obey `Retry-After` and use the other model until then |
+| HTTP 429 | Obey `Retry-After` and use the other models until then |
 | 3 failures in sequence | Stop calls for 30 s, then send one test request |
-| Both models fail | Show an error and a Retry button, and keep the question |
-| The local model fails in a chat with the Local selection | Show an error. The question never goes to the cloud |
+| All models fail | Show an error and a Retry button, and keep the question |
 | The user leaves or reloads the page | Continue the answer. The page shows it again from the start |
 | The user selects Stop, or asks again in the same chat | Cancel the model call and save the partial text |
 
@@ -70,18 +90,20 @@ The time limit applies to the first token and to each token after it. A lost net
 would wait forever without the second use.
 
 **Cost.** `input tokens x input price + output tokens x output price`, at list price, although the free tier costs $0.
-The local model costs $0. This does not include electricity. Each request keeps its price version. A stopped answer
-has no token count from the provider, so its count is an estimate.
+The local model costs $0. This does not include electricity. The large model uses the price of the version that is not
+free. Each request keeps its price version. A stopped answer has no token count from the provider, so its count is an
+estimate.
 
 **City** (`web/lib/skyline.ts`, `web/lib/draw.ts`). Each building is one of the newest 60 requests.
 
 | In the picture | Meaning |
 | --- | --- |
-| Train and signal | Your question, and the decision of the router: red is cloud, green is local |
+| Color | The model: green is local, blue is small, red is medium, lilac is large |
+| Train and signal | Your question, and the decision of the router |
 | Height and lit windows | The time, from 0 s to 6 s or more, and the tokens |
 | Crane | The answer runs. A crane that does not move is on an answer that did not complete |
-| Broken red tower next to a green one | The cloud answer was lost, and the local model started a new one |
-| Dashed red track | The cloud model is not available. It shows the time until the next try, if there is a limit |
+| Broken tower next to a complete one | The first answer was lost, and the next model started a new one |
+| Dashed track, and dark stripes in the disc | This model is not available |
 | Bright buildings | The open chat. Click a different building to open its chat |
 
 You type the question first, and its subject selects the district and the building (`district.py`). Words such as
@@ -95,13 +117,16 @@ animation never delays an answer. A deleted chat loses its building.
 
 The question: how much cost does the router save, and how much quality does it lose?
 
-**The router meets the cost target and misses the quality target.** The final test ran one time, on 2026-12-28, with
-100 queries that were not used for tuning. The threshold was 0.25.
+The results below are for two models only: the local model and the medium model. The small and the large model are not
+measured yet.
 
-| Policy | Quality (0 to 100) | Cost of 100 queries | To the cloud |
+**The router meets the cost target and misses the quality target.** The final test ran one time, on 2026-12-28, with
+100 queries that were not used for tuning. The threshold was 0.25. The costs use the price of 2026-12-20.
+
+| Policy | Quality (0 to 100) | Cost of 100 queries | To the medium model |
 |---|---|---|---|
 | Router | 85.0 | $0.0105 | 36% |
-| Cloud only | 99.6 | $0.0387 | 100% |
+| Medium only | 99.6 | $0.0387 | 100% |
 | Local only | 77.2 | $0 | 0% |
 
 | | Result | Target |
@@ -110,14 +135,14 @@ The question: how much cost does the router save, and how much quality does it l
 | Quality loss | 14.6 points (95% confidence interval: 9.0 to 20.2) | 5 points or less |
 
 The router loses no quality on mathematics, code, and facts. The loss is from two types that have few difficult words:
-open questions (router 77, cloud 99) and data extraction (router 53, cloud 100), where the local model often uses the
+open questions (router 77, medium 99) and data extraction (router 53, medium 100), where the local model often uses the
 wrong JSON keys. The 50 tuning queries predicted a smaller loss of 6.6 points. `make check` fails with this router.
 
-After this test, the router changed: it now sends data extraction, writing, and advice to the cloud. The result above
-does not include these changes. On the 150 tuning queries, the loss is now 3.8 points (95% confidence interval: 2.3 to
-5.3) and the saving is 53%. Most of this loss is from explanations and comparisons. They stay local, because their long
-cloud answers would decrease the saving to 30%. A fair test needs new queries: `evals/queries.jsonl` has 100, and the
-100 used ones are now tuning queries. The new test is not complete.
+After this test, the router changed: it now sends data extraction, writing, and advice to the medium model. The result
+above does not include these changes. On the 150 tuning queries, the loss is now 3.8 points (95% confidence interval:
+2.3 to 5.3) and the saving is 52%, at the price of 2026-12-28. Most of this loss is from explanations and comparisons.
+They stay local, because their long medium answers would decrease the saving to 30%. A fair test needs new queries:
+`evals/queries.jsonl` has 100, and the 100 used ones are now tuning queries. The new test is not complete.
 
 To repeat the test, first move `evals/answers/`, `evals/results.json`, and `evals/review.md` to another folder. If you
 changed the router because of these results, also write new test queries.

@@ -7,11 +7,13 @@
   --line: #34332f;
   --muted: #cbc6b6;
   --text: #f3efe2;
-  /* Meaning: red is the cloud model, green is the local model, yellow is the router. */
-  --cloud: #ff4a2e;
-  --cloud-text: #ff6a50;
-  --cloud-fill: #e8301c;
+  /* Meaning: one color for each model size, and yellow is the router. People with color blindness can tell them apart. */
   --local: #4fe07f;
+  --small: #4d8dff;
+  --medium: #ff4a2e;
+  --large: #e7a6ff;
+  /* Errors and the large numbers. */
+  --accent: #ff4a2e;
   --router: #ffc92e;
   --strike: #cfe6ff;
 

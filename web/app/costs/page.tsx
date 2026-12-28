@@ -2,22 +2,22 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { BigNumber } from "@/components/BigNumber";
 import { Header } from "@/components/Header";
-import { type Costs, dollars, get, shortModel } from "@/lib/gateway";
+import { type Costs, dollars, get, LABEL, shortModel } from "@/lib/gateway";
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 const million = (usd: number) => `$${(usd * 1e6).toFixed(2)}`;
 
 export const metadata: Metadata = {
   title: "Costs",
-  description: "The cost of each day, and the saving against the cloud model only.",
+  description: "The cost of each day, and the saving against the largest model only.",
 };
 
 export default async function CostsPage() {
   await connection();
-  const { model, price, days } = await get<Costs>("/costs");
+  const { target, model, price, days } = await get<Costs>("/costs");
   const total = days.reduce((sum, d) => sum + d.cost_usd, 0);
-  const apiOnly = days.reduce((sum, d) => sum + d.api_only_usd, 0);
-  const top = Math.max(...days.map((d) => d.api_only_usd), 1e-9);
+  const largest = days.reduce((sum, d) => sum + d.largest_usd, 0);
+  const top = Math.max(...days.map((d) => d.largest_usd), 1e-9);
   const width = 900;
   const step = width / Math.max(days.length, 8);
   const bar = Math.min(28, step / 2 - 4);
@@ -29,10 +29,10 @@ export default async function CostsPage() {
         <BigNumber value={total === 0 ? "$0" : dollars(total)} label="in the last 30 days" />
         <div className="summary">
           <p>in the last 30 days, at list price</p>
-          {apiOnly > 0 && (
+          {largest > 0 && (
             <p>
-              {dollars(apiOnly)} if the cloud model answered everything:{" "}
-              <span className="local">{Math.round((1 - total / apiOnly) * 100)}% saved</span>
+              {dollars(largest)} if the {target} model answered everything:{" "}
+              <span className="local">{Math.round((1 - total / largest) * 100)}% saved</span>
             </p>
           )}
         </div>
@@ -46,8 +46,8 @@ export default async function CostsPage() {
                 Cost with the router
               </span>
               <span>
-                <i />
-                Estimate with the cloud model only
+                <i style={{ borderColor: `var(--${target})` }} />
+                Estimate with the {target} model only
               </span>
             </p>
             <svg className="chart" viewBox={`0 0 ${width} 250`} role="img" aria-label="Cost for each day. The table below has the values.">
@@ -55,14 +55,14 @@ export default async function CostsPage() {
               {days.map((d, i) => {
                 const x = i * step + 4;
                 const real = (d.cost_usd / top) * 180;
-                const estimate = (d.api_only_usd / top) * 180;
+                const estimate = (d.largest_usd / top) * 180;
                 return (
                   <g key={d.day}>
-                    <rect className="mark" x={x} y={209 - real} width={bar} height={real} fill="var(--cloud-fill)">
+                    <rect className="mark" x={x} y={209 - real} width={bar} height={real} fill="var(--router)">
                       <title>{`${d.day}: ${dollars(d.cost_usd)} with the router`}</title>
                     </rect>
-                    <rect className="mark" x={x + bar + 3} y={209 - estimate} width={bar} height={estimate} fill="var(--bg)" stroke="var(--cloud-fill)" strokeWidth="2">
-                      <title>{`${d.day}: ${dollars(d.api_only_usd)} with the cloud model only`}</title>
+                    <rect className="mark" x={x + bar + 3} y={209 - estimate} width={bar} height={estimate} fill="var(--bg)" stroke={`var(--${target})`} strokeWidth="2">
+                      <title>{`${d.day}: ${dollars(d.largest_usd)} with the ${target} model only`}</title>
                     </rect>
                     {(days.length <= 10 || i % 5 === 0) && (
                       <text x={x} y="236">
@@ -81,7 +81,7 @@ export default async function CostsPage() {
                     <th scope="col">Day</th>
                     <th scope="col" className="num">Requests</th>
                     <th scope="col" className="num">Router</th>
-                    <th scope="col" className="num">Cloud only, estimate</th>
+                    <th scope="col" className="num">{LABEL[target]} only, estimate</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -90,7 +90,7 @@ export default async function CostsPage() {
                       <td>{day.format(new Date(d.day))}</td>
                       <td className="num">{d.requests}</td>
                       <td className="num">{dollars(d.cost_usd)}</td>
-                      <td className="num">{dollars(d.api_only_usd)}</td>
+                      <td className="num">{dollars(d.largest_usd)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -103,7 +103,7 @@ export default async function CostsPage() {
             ? `${shortModel(model)}: ${million(price.input_usd)} for one million input tokens and ${million(price.output_usd)} for one million output tokens (price version ${price.version}). `
             : `There is no list price for ${shortModel(model)}, so its cost shows as free. `}
           The free tier costs $0. The local model has a cost of 0. This does not include electricity. The estimate uses
-          the token counts of the local answers.
+          the token counts of the real answers.
         </p>
       </main>
     </>
