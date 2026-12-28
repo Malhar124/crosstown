@@ -7,8 +7,8 @@ const goldman = Goldman({ weight: ["400", "700"], subsets: ["latin"], variable: 
 const chakra = Chakra_Petch({ weight: ["500", "600", "700"], subsets: ["latin"], variable: "--font-chakra" });
 
 export const metadata: Metadata = {
-  // The app runs only on this computer, so this is also the address of the preview image.
-  metadataBase: new URL("http://localhost:3000"),
+  // The address of the preview image.
+  metadataBase: new URL(process.env.CROSSTOWN_WEB_ORIGIN ?? "http://localhost:3000"),
   title: { default: "Crosstown", template: "%s | Crosstown" },
   description: "Chat that sends easy questions to a small model and hard questions to a larger one.",
   openGraph: { siteName: "Crosstown", type: "website" },

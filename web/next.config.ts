@@ -17,6 +17,8 @@ const csp = [
 
 const config: NextConfig = {
   poweredByHeader: false,
+  // For the container only: a small server without all of `node_modules`. `next start` does not work with it.
+  output: process.env.STANDALONE ? "standalone" : undefined,
   // One address for the browser: the gateway needs no public port, and its cookie belongs to this site.
   rewrites: async () => [{ source: "/api/:path*", destination: `${gateway}/:path*` }],
   // The local model can need 60 s for its first token. The default closes the connection after 30 s.

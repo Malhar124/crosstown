@@ -1,0 +1,14 @@
+# Only these files go into the container: no keys, no chats, no private documents.
+*
+!pyproject.toml
+!uv.lock
+!gateway/crosstown
+!web
+!evals/results.json
+!ops/start.sh
+web/node_modules
+web/.next
+web/next-env.d.ts
+**/.env*
+**/__pycache__
+**/*.tsbuildinfo

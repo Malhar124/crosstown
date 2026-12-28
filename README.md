@@ -123,6 +123,25 @@ animation never delays an answer. A deleted chat loses its building.
 
 ![The Requests page](docs/requests.png)
 
+## Deploy
+
+The `Dockerfile` puts the web app and the gateway in one container, in public mode and without the local model. Only the
+web app is open to the internet. `ops/test-container.sh` builds it and tests it with fake models and 512 MB of memory.
+
+The app needs a host that runs **one copy** and keeps a disk. Vercel and other hosts without a disk do not fit: the
+chats are in SQLite, and the running answers are in memory. `railway.json` has the settings for
+[Railway](https://railway.com):
+
+1. Make a new project from this GitHub repository. The first deploy can fail: the disk and the variables are missing.
+2. Add a volume to the service, with the mount path `/data`.
+3. Make a public address in the network settings.
+4. Add these variables: `CROSSTOWN_WEB_ORIGIN=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `GEMINI_API_KEY`, `GROQ_API_KEY`, and
+   `OPENROUTER_API_KEY`. A model without a key is not used.
+5. Deploy, then open the address and ask a question.
+
+An update stops the site for some seconds. An answer that runs ends, and its text is saved. To go back, open the
+menu of an older deployment and select "Rollback". Turn on the daily backup of the volume, if your plan has it.
+
 ## Evaluation
 
 The question: how much cost does the router save, and how much quality does it lose?
