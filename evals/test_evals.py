@@ -1,9 +1,11 @@
+import asyncio
 import json
 import socket
 import sys
 
 import pytest
 import run
+from crosstown.models import Chunk
 from scoring import passes_tests, score
 
 
@@ -64,6 +66,24 @@ def test_judge_can_rate_each_criterion():
         run.parse_ratings('{"a": {"correctness": 0, "usefulness": 0, "clarity": 30}, "b": 9}')
     with pytest.raises(ValueError, match="three criteria"):
         run.parse_ratings('{"a": {"correctness": 8}, "b": 9}')
+
+
+class Replies:
+    name = "judge"
+
+    def __init__(self, *texts):
+        self.texts = list(texts)
+
+    async def stream(self, messages):
+        yield Chunk(text=self.texts.pop(0))
+
+
+def test_judge_asks_again_after_an_invalid_reply():
+    good = '{"a": 7, "b": 9, "reason": "x"}'
+    model = Replies('{"a": 19, "b": 9}', "no JSON", good)
+    assert asyncio.run(run.rate(model, "prompt")) == (7, 9, "x")
+    with pytest.raises(ValueError, match="is not from 0 to 10"):
+        asyncio.run(run.rate(Replies(*['{"a": 19, "b": 9}'] * 3, good), "prompt"))
 
 
 @pytest.fixture

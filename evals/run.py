@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 from crosstown import config
-from crosstown.models import LiteLLMModel, NotAuthorized, RateLimited
+from crosstown.models import LiteLLMModel, Model, NotAuthorized, RateLimited
 from crosstown.router import THRESHOLD, Target, route
 from scoring import score
 
@@ -143,6 +143,19 @@ def parse_ratings(text: str) -> tuple[float, float, str]:
     return parse_rating(data["a"]), parse_rating(data["b"]), str(data.get("reason", ""))
 
 
+async def rate(model: Model, prompt: str) -> tuple[float, float, str]:
+    """The judge sometimes gives an invalid reply, such as a rating of 19. Ask again, and never save it."""
+    for attempt in range(3):
+        text = "".join([c.text async for c in model.stream([{"role": "user", "content": prompt}])])
+        try:
+            return parse_ratings(text)
+        except (ValueError, KeyError, TypeError):
+            if attempt == 2:
+                raise
+            print(f"Invalid reply, ask again: {text[:200]!r}", flush=True)
+    raise AssertionError("unreachable")
+
+
 async def judge() -> None:
     config.load()  # reads the key from .env
     path = DATA / "judge.jsonl"
@@ -163,12 +176,11 @@ async def judge() -> None:
                 question=query["prompt"], a=answers[first][query["id"]], b=answers[second][query["id"]]
             )
             try:
-                text = "".join([c.text async for c in model.stream([{"role": "user", "content": prompt}])])
+                a, b, reason = await rate(model, prompt)
             except RateLimited as limit:
                 sys.exit(f"The judge is at its rate limit. Continue after {limit.retry_after:.0f} s.")
             except NotAuthorized:
                 sys.exit(f"The judge {JUDGE} needs a valid API key in .env.")
-            a, b, reason = parse_ratings(text)
             append(
                 path,
                 {"id": query["id"], "first": first, first: a, second: b, "reason": reason, "judge": JUDGE},
