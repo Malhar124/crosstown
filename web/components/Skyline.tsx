@@ -73,7 +73,8 @@ export function Skyline(props: Props) {
       }
     };
     const paint = () => {
-      if (element.width === 0 || element.height === 0) return;
+      // The page can hide the city before the canvas has its new size.
+      if (element.width === 0 || element.height === 0 || element.clientHeight === 0) return;
       const now = latest.current;
       const pixels = element.height / element.clientHeight;
       const date = new Date();
