@@ -13,6 +13,9 @@ from crosstown.models import FakeModel, Model, RateLimited
 from crosstown.router import Target
 from fastapi.testclient import TestClient
 
+# A browser sends this with each change.
+BROWSER = {"origin": "http://localhost:3000"}
+
 
 @pytest.fixture
 def make(tmp_path):
@@ -26,7 +29,9 @@ def make(tmp_path):
             **(more or {}),
         }
         client = TestClient(
-            create_app(settings, models, tmp_path / "results.json"), base_url="http://localhost"
+            create_app(settings, models, tmp_path / "results.json"),
+            base_url="http://localhost",
+            headers=BROWSER,
         )
         clients.append(client)
         return client
@@ -155,7 +160,9 @@ def test_an_answer_that_stops_before_it_starts_still_ends_its_stream(make):
     app = make().app
 
     async def ask_all() -> list[int]:
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://localhost") as web:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app), base_url="http://localhost", headers=BROWSER
+        ) as web:
             message = {"role": "user", "parts": [{"type": "text", "text": "Hi"}]}
             tasks = [
                 web.post("/chat", json={"id": "c1", "message": message | {"id": f"m{i}"}}) for i in range(4)
@@ -208,7 +215,7 @@ def slow(tmp_path):
     try:
         wait_for(lambda: server.started, 5)
         port = server.servers[0].sockets[0].getsockname()[1]
-        with httpx.Client(base_url=f"http://127.0.0.1:{port}") as client:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", headers=BROWSER) as client:
             yield client, api, close
     finally:
         close()

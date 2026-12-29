@@ -96,7 +96,9 @@ def site(tmp_path, google):
         app = create_app(
             Config(db=str(tmp_path / "test.db"), **values), models, tmp_path / "results.json", google
         )
-        return lambda: TestClient(app, base_url=SITE, follow_redirects=False)
+        return lambda: TestClient(
+            app, base_url=SITE, follow_redirects=False, headers={"origin": values["web_origin"]}
+        )
 
     return build
 
@@ -181,15 +183,15 @@ def test_an_account_cannot_use_the_chats_of_a_different_account(site, google):
 def test_the_login_gives_a_new_cookie_and_the_old_one_opens_nothing(site, google, tmp_path):
     client = site()()
     send(client, "a")
-    old = client.cookies["crosstown"]
+    old = client.cookies["__Host-crosstown"]
     address = google.allow(start(client), "ann")
     response = client.get(address.replace("/api/", "/"))
-    cookie = next(c for c in response.headers.get_list("set-cookie") if c.startswith("crosstown="))
+    cookie = next(c for c in response.headers.get_list("set-cookie") if c.startswith("__Host-crosstown="))
     assert all(word in cookie.lower() for word in ("httponly", "secure", "samesite=lax", "path=/"))
-    new = client.cookies["crosstown"]
+    new = client.cookies["__Host-crosstown"]
     assert new != old
     thief = site()()
-    thief.cookies.set("crosstown", old)
+    thief.cookies.set("__Host-crosstown", old)
     assert (chats(thief), email(thief)) == ([], None)
     for file in tmp_path.glob("test.db*"):
         assert new.encode() not in file.read_bytes()
@@ -199,11 +201,11 @@ def test_a_second_login_with_a_different_account_moves_no_chats(site, google):
     client = site()()
     log_in(client, google, "ann")
     send(client, "a")
-    ann = client.cookies["crosstown"]
+    ann = client.cookies["__Host-crosstown"]
     log_in(client, google, "ben")
     assert (email(client), chats(client)) == ("ben@example.com", [])
     left = site()()
-    left.cookies.set("crosstown", ann)
+    left.cookies.set("__Host-crosstown", ann)
     assert email(left) is None  # the first login ended
 
 
@@ -212,10 +214,10 @@ def test_log_out_ends_the_login_on_the_server(site, google):
     client, copy = browser(), browser()
     log_in(client, google)
     send(client, "a")
-    copy.cookies.set("crosstown", client.cookies["crosstown"])
+    copy.cookies.set("__Host-crosstown", client.cookies["__Host-crosstown"])
     assert email(copy) == "ann@example.com"
     assert client.post("/logout").status_code == 204
-    assert "crosstown" not in client.cookies
+    assert "__Host-crosstown" not in client.cookies
     for each in (client, copy):
         assert (email(each), chats(each)) == (None, [])
     log_in(client, google)
@@ -400,7 +402,7 @@ def test_delete_the_account_removes_all_that_shows_the_person(site, google, tmp_
     log_in(phone, google)
     send(laptop, "a", text="my secret")
     assert laptop.delete("/account").status_code == 204
-    assert "crosstown" not in laptop.cookies
+    assert "__Host-crosstown" not in laptop.cookies
     assert (email(phone), chats(phone)) == (None, [])
     assert phone.get("/requests").json()["requests"] == []  # the login of this device ended too
     for file in tmp_path.glob("test.db*"):
@@ -414,12 +416,14 @@ def test_an_answer_that_runs_belongs_to_the_new_login_and_stops_for_a_deletion(s
     web = httpx.ASGITransport(site(slow=True)().app)
 
     async def steps() -> None:
-        async with httpx.AsyncClient(transport=web, base_url=SITE) as client:
+        async with httpx.AsyncClient(transport=web, base_url=SITE, headers={"origin": SITE}) as client:
 
             async def ask(chat: str) -> asyncio.Task[httpx.Response]:
                 """A different client: it gets the cookie only at the end of the answer, not as a browser."""
                 text = {"id": "m1", "role": "user", "parts": [{"type": "text", "text": "Hello"}]}
-                other = httpx.AsyncClient(transport=web, base_url=SITE, cookies=dict(client.cookies))
+                other = httpx.AsyncClient(
+                    transport=web, base_url=SITE, cookies=dict(client.cookies), headers={"origin": SITE}
+                )
                 task = asyncio.create_task(other.post("/chat", json={"id": chat, "message": text}))
                 await asyncio.sleep(0.1)
                 assert chat in [c["id"] for c in (await client.get("/chats")).json()["chats"]]
@@ -429,11 +433,12 @@ def test_an_answer_that_runs_belongs_to_the_new_login_and_stops_for_a_deletion(s
             async def ended(answer: asyncio.Task[httpx.Response]) -> bool:
                 return (await asyncio.wait_for(answer, 0.5)).status_code == 200
 
-            client.cookies.set("crosstown", "guest", domain="localhost.local")
+            text = {"id": "m1", "role": "user", "parts": [{"type": "text", "text": "Hello"}]}
+            await client.post("/chat", json={"id": "first", "message": text})  # gives the cookie of a guest
             answer = await ask("a")
             address = google.allow((await client.get("/login")).headers["location"], "ann")
             assert (await client.get(address.replace("/api/", "/"))).headers["location"] == f"{SITE}/profile"
-            assert (await client.get("/profile")).json()["questions"] == 1  # it still runs
+            assert (await client.get("/profile")).json()["questions"] == 2  # one still runs
             await client.post("/chat/a/stop")
             assert await ended(answer)
             answer = await ask("b")
@@ -445,6 +450,27 @@ def test_an_answer_that_runs_belongs_to_the_new_login_and_stops_for_a_deletion(s
             assert await ended(answer)
 
     asyncio.run(steps())
+
+
+def test_a_login_has_a_last_day(site, google, monkeypatch):
+    client = site()()
+    now = time.time()
+    log_in(client, google)
+    for day in (20, 40, 60, 80):
+        monkeypatch.setattr(time, "time", lambda day=day: now + day * DAY)
+        send(client, f"day{day}")
+        assert email(client) == "ann@example.com"
+    monkeypatch.setattr(time, "time", lambda: now + 91 * DAY)
+    assert email(client) is None
+
+
+def test_an_address_cannot_call_google_often(site, google, monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1_800_000_000.0)
+    client = site()()
+    address = google.allow(start(client), "ann").replace("/api/", "/")
+    cookie = f"__Host-crosstown-login={client.cookies['__Host-crosstown-login']}"
+    codes = [client.get(address, headers={"cookie": cookie}).status_code for _ in range(12)]
+    assert (codes, google.calls) == ([303] * 10 + [429] * 2, 10)
 
 
 def test_only_an_account_can_be_deleted(site):

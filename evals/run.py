@@ -90,7 +90,7 @@ def ask(client: httpx.Client, query: Row, target: Target) -> Row | str:
 
 
 def collect(targets: list[Target]) -> None:
-    with httpx.Client(base_url=GATEWAY, timeout=300) as client:
+    with httpx.Client(base_url=GATEWAY, timeout=300, headers={"origin": config.Config.web_origin}) as client:
         for target in targets:
             path = DATA / f"{target}.jsonl"
             done = {row["id"] for row in read(path)}

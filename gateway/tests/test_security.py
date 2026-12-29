@@ -157,6 +157,37 @@ def test_an_address_has_a_limit_for_all_requests(site, monkeypatch):
     assert client.get("/chats").status_code == 200
 
 
+# --- S8: only a cookie of this site opens chats --------------------------------------------------------
+
+
+@pytest.mark.parametrize("value", ["a", "1800000000.guess", "x" * 5000])
+def test_a_cookie_from_somewhere_else_is_replaced(site, value):
+    browser = site()
+    victim, attacker = browser(), browser(cookie=f"{COOKIE}={value}")
+    victim.cookies.set(COOKIE, value)
+    assert send(victim, text="my secret").status_code == 200
+    assert attacker.get("/chats").json()["chats"] == []
+    assert attacker.get("/chats/c1").json() == []
+
+
+# --- S9: a change needs the address of the site ---------------------------------------------------------
+
+
+@pytest.mark.parametrize("public", [True, False])
+@pytest.mark.parametrize("origin", ["", "null", "https://evil.example", "https://localhost.evil.example"])
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [("POST", "/chat"), ("POST", "/logout"), ("DELETE", "/chats"), ("DELETE", "/chats/c1")],
+)
+def test_a_change_from_a_different_site_is_refused(site, public, origin, method, path):
+    client = site(public=public)()
+    client.headers["origin"] = origin
+    if not origin:
+        del client.headers["origin"]
+    body = question() if path == "/chat" else None
+    assert client.request(method, path, json=body).status_code == 403
+
+
 # --- S11: unknown fields -----------------------------------------------------------------------------------
 
 

@@ -106,6 +106,7 @@ would wait forever without the second use.
 
 - With a login, a person has the same chats on each device, for 30 days after the last question. Without it, a chat is
   deleted after one day. The chats of the browser move to the account at the login.
+- After 90 days, a person must sign in again.
 - The app asks Google only for the account number and the email. The account number is the key, because an email can
   change. The database has only the hash of the cookie, and a log out ends the login on the server.
 - "Delete account" on the Profile page removes the email, the account number, and the text of all chats. The time and the cost stay in the

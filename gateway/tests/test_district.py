@@ -88,7 +88,11 @@ def city(tmp_path, ollama):
     def build(local="ollama_chat/m", **settings):
         models: dict[Target, Model] = {"medium": FakeModel("fake-medium"), "local": FakeModel(local)}
         config = Config(db=str(tmp_path / "test.db"), ollama_url=ollama["url"], local_limit_s=2, **settings)
-        client = TestClient(create_app(config, models), base_url="http://localhost")
+        client = TestClient(
+            create_app(config, models),
+            base_url="http://localhost",
+            headers={"origin": config.web_origin},
+        )
         client.__enter__()
         clients.append(client)
         return client

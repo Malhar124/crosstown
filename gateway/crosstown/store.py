@@ -133,6 +133,14 @@ class Store:
         row = self.db.execute("SELECT visitor FROM owners WHERE chat_id = ?", (chat_id,)).fetchone()
         return row["visitor"] if row else None
 
+    def knows(self, visitor: str) -> bool:
+        """This site made the cookie: it has an account or asked a question before."""
+        row = self.db.execute(
+            "SELECT 1 FROM owners WHERE visitor = :visitor UNION SELECT 1 FROM accounts WHERE id = :visitor",
+            {"visitor": visitor},
+        ).fetchone()
+        return row is not None
+
     def usage(self, visitor: str) -> tuple[int, int, int]:
         """Complete requests: of this visitor in the last minute and day, and of all visitors in the day."""
         row = self.db.execute(
@@ -172,12 +180,11 @@ class Store:
             )
         return account
 
-    def extend_login(self, token_hash: str, days: int) -> None:
-        now = time.time()
+    def extend_login(self, token_hash: str, expires_at: float) -> None:
         with self.db:
             self.db.execute(
                 "UPDATE logins SET expires_at = ? WHERE token_hash = ? AND expires_at > ?",
-                (now + days * 86400, token_hash, now),
+                (expires_at, token_hash, time.time()),
             )
 
     def log_out(self, token_hash: str) -> None:

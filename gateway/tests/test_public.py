@@ -23,7 +23,9 @@ def site(tmp_path):
         settings = Config(db=str(tmp_path / "test.db"), **{"public": True, "visitor_minute": 100, **config})
         app = create_app(settings, models, tmp_path / "results.json")
         apps.append(app)
-        return lambda: TestClient(app, base_url="https://localhost")
+        return lambda: TestClient(
+            app, base_url="https://localhost", headers={"origin": settings.web_origin.rstrip("/")}
+        )
 
     return build
 
@@ -74,7 +76,7 @@ def test_the_cookie_is_private_and_the_database_does_not_have_it(site, tmp_path)
     client = site()()
     cookie = send(client).headers["set-cookie"].lower()
     assert all(part in cookie for part in ("httponly", "secure", "samesite=lax", "path=/"))
-    token = client.cookies["crosstown"]
+    token = client.cookies["__Host-crosstown"]
     assert len(token) >= 32
     for file in tmp_path.glob("test.db*"):
         assert token.encode() not in file.read_bytes()
@@ -82,7 +84,11 @@ def test_the_cookie_is_private_and_the_database_does_not_have_it(site, tmp_path)
 
 def test_chats_of_the_owner_are_not_public(site, tmp_path):
     settings = Config(db=str(tmp_path / "test.db"))
-    owner = TestClient(create_app(settings, {"medium": FakeModel()}), base_url="http://localhost")
+    owner = TestClient(
+        create_app(settings, {"medium": FakeModel()}),
+        base_url="http://localhost",
+        headers={"origin": settings.web_origin},
+    )
     assert "set-cookie" not in send(owner, "private", chat="mine").headers
     visitor = site()()
     assert send(visitor, chat="mine", message="m2").status_code == 404
@@ -105,9 +111,11 @@ def test_questions_at_the_same_time_do_not_pass_the_limit(site):
     send(client)
 
     async def ask_all() -> list[int]:
-        cookies = {"crosstown": client.cookies["crosstown"]}
+        cookies = {"__Host-crosstown": client.cookies["__Host-crosstown"]}
         web = httpx.ASGITransport(client.app)
-        async with httpx.AsyncClient(transport=web, base_url="https://localhost", cookies=cookies) as many:
+        async with httpx.AsyncClient(
+            transport=web, base_url="https://localhost", cookies=cookies, headers=dict(client.headers)
+        ) as many:
             text = {"id": "m1", "role": "user", "parts": [{"type": "text", "text": "Hi"}]}
             tasks = [many.post("/chat", json={"id": f"n{i}", "message": text}) for i in range(5)]
             return [response.status_code for response in await asyncio.gather(*tasks)]

@@ -42,10 +42,12 @@ log = logging.getLogger("crosstown")
 RESULTS = settings.ROOT / "evals" / "results.json"
 ID = r"^[A-Za-z0-9_-]{1,64}$"
 ChatId = Annotated[str, PathParam(pattern=ID)]
-COOKIE = "crosstown"
-# From the start of a login to the reply of Google. "__Host-" refuses a cookie from a different subdomain.
+# "__Host-" refuses a cookie from a different subdomain.
+COOKIE = "__Host-crosstown"
+# From the start of a login to the reply of Google.
 LOGIN_COOKIE = "__Host-crosstown-login"
 MAX_BODY = 4_000_000  # bytes
+LOGIN_DAYS = 90  # then a person signs in again, also if they ask a question each day
 
 
 class Strict(BaseModel):
@@ -75,6 +77,11 @@ class ChatRequest(Strict):
 
 class CloudSwitch(Strict):
     connected: bool
+
+
+def new_token() -> str:
+    """The time is for `LOGIN_DAYS`. Nobody can change it, because the database has the hash of all of it."""
+    return f"{int(time.time())}.{secrets.token_urlsafe(32)}"
 
 
 def visitor_of(token: str) -> str:
@@ -300,7 +307,9 @@ def create_app(
 
     async def only_our_site(request: Request) -> None:
         """The web app forwards the requests of the browser, so a different site must not use it."""
-        if request.headers.get("origin", origins[0]) not in origins:
+        # A browser sends the origin with each change, and not with each read.
+        default = origins[0] if request.method in ("GET", "HEAD") else None
+        if request.headers.get("origin", default) not in origins:
             raise HTTPException(403, "This site cannot use the gateway.")
         if request.headers.get("x-forwarded-host", hosts[0]) not in hosts:
             raise HTTPException(403, "This address is not permitted. Set CROSSTOWN_WEB_ORIGIN.")
@@ -549,8 +558,8 @@ def create_app(
         if body.mode != "auto" and body.mode not in ready:
             raise HTTPException(422, f"The {body.mode} model is not set up.")
         token = request.cookies.get(COOKIE)
-        if config.public and not token:
-            token = secrets.token_urlsafe(32)
+        if config.public and not (token and store.knows(visitor)):
+            token = new_token()
             visitor = visitor_of(token)
         if store.owner(body.id) not in (None, visitor):
             raise HTTPException(404, "This chat does not exist.")
@@ -589,7 +598,8 @@ def create_app(
         response = event_stream(live)
         if config.public and token:
             keep_cookie(response, token)
-            store.extend_login(visitor_of(token), config.keep_days)
+            end = min(time.time() + config.keep_days * 86400, int(token.split(".")[0]) + LOGIN_DAYS * 86400)
+            store.extend_login(visitor_of(token), end)
         return response
 
     @app.get("/chat/{chat_id}/stream")
@@ -724,7 +734,7 @@ def create_app(
                 why = "failed" if cookie else "no-cookie"  # a new try does not help if cookies are blocked
                 response.headers["location"] = f"{origin}/profile?sign-in={why}"
                 return response
-            token = secrets.token_urlsafe(32)
+            token = new_token()
             before = get_token(request)
             account = store.log_in(before, visitor_of(token), person.sub, person.email, config.keep_days)
             for live in running.values():
