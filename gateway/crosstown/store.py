@@ -173,10 +173,11 @@ class Store:
         return account
 
     def extend_login(self, token_hash: str, days: int) -> None:
+        now = time.time()
         with self.db:
             self.db.execute(
-                "UPDATE logins SET expires_at = ? WHERE token_hash = ?",
-                (time.time() + days * 86400, token_hash),
+                "UPDATE logins SET expires_at = ? WHERE token_hash = ? AND expires_at > ?",
+                (now + days * 86400, token_hash, now),
             )
 
     def log_out(self, token_hash: str) -> None:

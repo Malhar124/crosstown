@@ -509,6 +509,8 @@ def test_a_login_ends_after_the_last_question(site, google, tmp_path):
     db.execute("UPDATE logins SET expires_at = ?", (time.time() - 1,))
     db.commit()
     assert (email(client), chats(client)) == (None, [])
+    send(client, "b")  # a question does not start an ended login again
+    assert (email(client), chats(client)) == (None, ["b"])
     make_older(tmp_path, 31, "a")
     with client:  # the gateway starts: no login and no chats, so the email goes too
         assert db.execute("SELECT count(*) FROM accounts").fetchone()[0] == 0
