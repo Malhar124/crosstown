@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import { type ComponentProps, type ReactNode, useRef } from "react";
+import { Component, type ComponentProps, type ReactNode, useRef, useSyncExternalStore } from "react";
 import Markdown, { type Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
@@ -34,6 +34,23 @@ const MARKDOWN: Options = {
   },
 };
 
+/** Shows the plain text if the formatter fails, for example for a thousand nested quotes. */
+class Formatted extends Component<{ text: string }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError = () => ({ failed: true });
+  render() {
+    const { text } = this.props;
+    return this.state.failed ? <p className="plain">{text}</p> : <Markdown {...MARKDOWN}>{markMath(text)}</Markdown>;
+  }
+}
+
+const never = () => () => {};
+/** The formatter needs seconds for some texts, and all visitors share the server. So only the browser formats. */
+function AnswerText({ text }: { text: string }) {
+  const inBrowser = useSyncExternalStore(never, () => true, () => false);
+  return <div className="markdown">{inBrowser ? <Formatted text={text} /> : <p className="plain">{text}</p>}</div>;
+}
+
 /** `children` are more buttons for this answer. */
 type Props = { message: ChatMessage; busy: boolean; traces: boolean; children?: ReactNode };
 
@@ -63,9 +80,7 @@ export function Answer({ message, busy, traces, children }: Props) {
               <span>{[shortModel(route.model), provider(route.model)].filter(Boolean).join(", ")}</span>
             </h3>
             {text ? (
-              <div className="markdown">
-                <Markdown {...MARKDOWN}>{markMath(text)}</Markdown>
-              </div>
+              <AnswerText text={text} />
             ) : (
               busy && <p className="muted">The model is starting…</p>
             )}

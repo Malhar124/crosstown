@@ -155,6 +155,7 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 .failure { margin-top: var(--space-6); padding: var(--space-4); border: var(--border-frame) solid var(--danger); border-radius: var(--radius-m); font-weight: 600; }
 .markdown { font-size: var(--text-m); overflow-wrap: anywhere; }
 .markdown > * + * { margin-top: var(--space-4); }
+.markdown .plain { white-space: pre-wrap; }
 .markdown :is(h1, h2, h3, h4) { font-size: var(--text-m); font-weight: 700; margin-top: var(--space-6); }
 .markdown :is(ul, ol) { padding-left: var(--space-6); }
 .markdown a { text-decoration: underline; text-underline-offset: 4px; }

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Chakra_Petch, Goldman } from "next/font/google";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 import "./globals.css";
 
@@ -16,7 +17,8 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { themeColor: "#0b0b0a" };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  await connection(); // a page from the build has no value for its scripts: see `proxy.ts`
   return (
     <html lang="en" className={`${goldman.variable} ${chakra.variable}`}>
       <body>{children}</body>
