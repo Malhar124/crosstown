@@ -142,7 +142,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus, 
   }, []);
   useEffect(() => {
     if (messages.length) followEnd();
-  }, [messages, busy, error, followEnd]);
+  }, [messages, busy, error, mode, followEnd]);
   /** A new width changes the height of all the text. The paragraph at the top of the view, or the end, stays there. */
   const hold = () => {
     const box = scroller.current;
@@ -358,7 +358,7 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus, 
             </label>
           ))}
         </fieldset>
-        <p id="mode-help" className="mode-help">
+        <p id="mode-help" className={`mode-help ${mode === "auto" && !lost && messages.length ? "known" : ""}`}>
           {mode && help(mode, status, closed, lost)}
         </p>
         <form className="composer" onSubmit={ask}>

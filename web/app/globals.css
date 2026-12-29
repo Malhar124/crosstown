@@ -265,8 +265,13 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
   .header nav { flex-basis: 100%; order: 3; margin-left: 0; }
   .header .outline { margin-left: auto; }
   .skyline { height: 84px; }
-  /* Two lines, so that the panel does not move when the text of a different model is shorter. */
-  .mode-help { min-height: calc(3em + var(--space-2) + var(--space-3)); }
+  /* The chat needs the space more than the city, and the help for "Auto" is only for a new chat. */
+  .chat:has(.turn) .skyline { height: 48px; }
+  .mode-help.known { display: none; }
+  /* The help is above the selection, so that the buttons stay below the finger when it comes. */
+  :is(.modes, .composer) { order: 1; }
+  .modes { margin-bottom: var(--space-3); }
+  .mode-help { min-height: calc(3em + var(--space-3)); padding-block: var(--space-3) 0; }
   .composer button { padding: 0 var(--space-4); }
   .chats li:has(.actions) { flex-wrap: wrap; padding-bottom: var(--space-3); }
   .chats li:has(.actions) a { flex-basis: 100%; }

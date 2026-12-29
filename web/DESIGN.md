@@ -19,6 +19,7 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 - Button labels have 1 to 3 words on one line. If the row is too narrow, move the button to a new row.
 - No sideways scroll at 320 px. Correct the cause, do not hide the overflow. Only wide tables, formulas, and code can scroll.
 - Full-screen height uses `svh`.
+- On a phone, the chat gets the space: after the first question, the city is a low strip, and the help for "Auto" goes away.
 - From 1100 px, a person can drag the line between the chat and the city, or move it with the arrow keys. The limits are
   `--panel-min` and `--city-min`. The city always gets the space that is left, and the place in the chat does not move.
 
