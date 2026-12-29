@@ -6,6 +6,8 @@ import { chatPath, keepChat } from "./chat.ts";
 import { COLOR, SHAPE_NAMES } from "./draw.ts";
 import {
   type Attempt,
+  canSignIn,
+  chatLife,
   dollars,
   modelState,
   provider,
@@ -270,6 +272,15 @@ test("the cloud is lost only when none of its models can answer", () => {
 test("a larger model is offered only if it can answer", () => {
   const { larger } = modelState(status({ local: true, small: true, medium: false, large: true }));
   assert.deepEqual((["local", "small", "large"] as const).map(larger), ["small", "large", undefined]);
+});
+
+test("the site tells how long a chat stays, and offers a login only if one is possible", () => {
+  const open = { max_question: 8000, keep_days: 30, guest_days: 1, login: true, signed_in: false };
+  const site = (change: Partial<typeof open> = {}) => status({}, { public: { ...open, ...change } });
+  assert.deepEqual([chatLife(site()), canSignIn(site())], ["one day", true]);
+  assert.deepEqual([chatLife(site({ signed_in: true })), canSignIn(site({ signed_in: true }))], ["30 days", false]);
+  assert.deepEqual([chatLife(site({ login: false, guest_days: 30 })), canSignIn(site({ login: false }))], ["30 days", false]);
+  assert.deepEqual([chatLife(status({})), canSignIn(status({}))], [undefined, false]);
 });
 
 test("cost text never shows a real cost as zero", () => {

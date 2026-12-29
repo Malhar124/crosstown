@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 const PAGES = [
   ["History", "/history"],
   ["Activity", "/requests"],
+  ["Profile", "/profile"],
 ] as const;
 const ACTIVITY = [
   ["Requests", "/requests"],
@@ -13,7 +14,7 @@ const ACTIVITY = [
   ["Tests", "/tests"],
 ] as const;
 
-type Page = "Chat" | "History" | (typeof ACTIVITY)[number][0];
+type Page = "Chat" | "History" | "Profile" | "Privacy" | (typeof ACTIVITY)[number][0];
 
 export function Header({ page, children }: { page: Page; children?: ReactNode }) {
   const activity = ACTIVITY.some(([name]) => name === page);

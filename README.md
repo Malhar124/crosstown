@@ -62,7 +62,8 @@ last question, if that model is larger. "Try Medium" below an answer of the smal
 **Chats.** The History page searches, opens, and deletes chats. You can copy an answer or its code, edit your last
 question, and get a new answer. A deleted chat loses all its text, but its time and cost stay in the totals. The line
 below an answer shows the model, why the router selected it, the time, and the cost. In a wide window, drag the line
-between the chat and the city to change their widths. The Activity pages have the requests, costs, and tests.
+between the chat and the city to change their widths. The Activity pages have the requests, costs, and tests. The
+Profile page shows your use and deletes all your chats. The Privacy page tells what the app stores, and how long.
 
 **Recovery** (`recovery.py`, `breaker.py`). Each request tries each model one time only, in this order:
 
@@ -104,7 +105,7 @@ would wait forever without the second use.
   deleted after one day. The chats of the browser move to the account at the login.
 - The app asks Google only for the account number and the email. The account number is the key, because an email can
   change. The database has only the hash of the cookie, and a log out ends the login on the server.
-- "Delete account" removes the email, the account number, and the text of all chats. The time and the cost stay in the
+- "Delete account" on the Profile page removes the email, the account number, and the text of all chats. The time and the cost stay in the
   totals, without a person.
 
 The browser uses only the address of the web app, which forwards `/api` to the gateway. The gateway refuses other sites.

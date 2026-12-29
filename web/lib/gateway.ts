@@ -71,13 +71,31 @@ export type Status = {
   dev: boolean;
   traces: boolean;
   /** Only in public mode. */
-  public: { max_question: number; keep_days: number } | null;
+  public: {
+    max_question: number;
+    /** With a login. */
+    keep_days: number;
+    /** Without a login. */
+    guest_days: number;
+    /** A login is set up on this site. */
+    login: boolean;
+    signed_in: boolean;
+  } | null;
   connected: boolean;
   /** The models that are set up. */
   models: Partial<Record<Target, string>>;
   available: Partial<Record<Target, boolean>>;
   /** Seconds until the next call is permitted. */
   retry_s: Partial<Record<Target, number>>;
+};
+export type Profile = {
+  /** null without a login. */
+  email: string | null;
+  /** In the last 24 hours. */
+  questions: number;
+  /** null if this is not public mode. */
+  limit: number | null;
+  chats: number;
 };
 export type Costs = {
   /** The largest model, for the comparison. */
@@ -136,6 +154,12 @@ export function providers({ models }: Status): string {
   const names = SIZES.flatMap((size) => provider(models[size] ?? "") ?? []);
   return new Intl.ListFormat("en").format(new Set(names));
 }
+
+export const days = (count: number) => (count === 1 ? "one day" : `${count} days`);
+/** How long a chat of this visitor stays after its last question. Undefined if nothing deletes it. */
+export const chatLife = ({ public: open }: Status) =>
+  open ? days(open.signed_in ? open.keep_days : open.guest_days) : undefined;
+export const canSignIn = ({ public: open }: Status) => Boolean(open?.login && !open.signed_in);
 
 /** The reason if the gateway refused the question, for example because of a limit. */
 export function refusal(error: Error | undefined): string | undefined {

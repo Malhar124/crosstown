@@ -2,6 +2,7 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import Link from "next/link";
 import { type CSSProperties, type FormEvent, type KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sections } from "@/lib/answer";
 import { keepChat } from "@/lib/chat";
@@ -27,6 +28,7 @@ import { Divider, panelWidth } from "./Divider";
 import { Header } from "./Header";
 import { Icon } from "./Icon";
 import { Question } from "./Question";
+import { ChatLife } from "./SignIn";
 import { Skyline } from "./Skyline";
 
 const EXAMPLES = [
@@ -247,8 +249,8 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus, 
               {status.public && (
                 <p className="note">
                   This is a prototype. Do not send private data: {providers(status) || "the providers"} can use your
-                  questions to improve their products. Other visitors cannot open your chats. The site deletes a chat{" "}
-                  {status.public.keep_days} days after its last question.
+                  questions to improve their products. Other visitors cannot open your chats. <ChatLife status={status} />{" "}
+                  <Link href="/privacy">Privacy</Link>
                 </p>
               )}
             </>

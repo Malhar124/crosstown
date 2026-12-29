@@ -8,8 +8,10 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
   sentence, change the control first.
 - One look has one meaning. A frame is a control. A thin line only separates.
 - Color is never the only sign. Add a line, a fill, or a word.
+- A link in a text has a line below it. An action that nobody can undo needs a second step, and "Keep" has the focus.
 - The same control stays in the same place on each page. The logo and "Chat" go to the open chat.
 - Remove words before you add them.
+- A login is an offer, never a gate: one line tells what it gives, and the app works without it.
 - The decision of the router is the main idea, so it is below each answer: model, reason, time, and cost. "Details" has
   only the values that few people need.
 
@@ -66,6 +68,7 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 
 **Icons**
 - An icon always has its word beside it. A person must not guess. Do not make a button with only an icon.
+- The logo of Google on "Sign in with Google" is the only icon with its own colors. Google asks for it.
 - One icon has one meaning. All icons are in `components/Icon.tsx`: a grid of 24, a line of 2, no fill.
 - Give an icon only to an action that comes again on many pages or answers. Other buttons have only words.
 

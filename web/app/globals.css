@@ -37,6 +37,8 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 .outline { border-color: var(--router); }
 .icon { flex: none; width: var(--icon); height: var(--icon); margin-left: calc(-1 * var(--space-1)); }
 :is(.outline, .action).danger { border-color: var(--accent); }
+/* A link in a text has no frame, so a line shows that you can press it. */
+:is(p > a, .details a) { text-decoration: underline; text-underline-offset: 4px; }
 .edit textarea, .search input, .composer textarea {
   display: block; width: 100%; min-height: var(--field); padding: var(--space-3) var(--space-4); font-size: var(--text-m);
 }
@@ -46,7 +48,7 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
   }
 }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-:is(.note, .notice) + .actions { margin-top: var(--space-4); }
+:is(.note, .notice, .page p) + .actions { margin-top: var(--space-4); }
 
 /* Header */
 .header {
@@ -142,7 +144,6 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 .details summary { width: fit-content; padding: var(--space-3) 0; font-weight: 600; cursor: pointer; }
 .details dl { display: grid; grid-template-columns: auto 1fr; gap: var(--space-1) var(--space-6); margin: var(--space-2) 0; }
 .details dd { color: var(--text); font-variant-numeric: tabular-nums; }
-.details a { text-decoration: underline; text-underline-offset: 4px; }
 .examples { display: grid; gap: var(--space-2); margin-top: var(--space-6); }
 .examples .action { padding-block: var(--space-3); text-align: left; white-space: normal; }
 .edit label { display: block; margin-bottom: var(--space-2); font-weight: 600; }
@@ -152,7 +153,7 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 .markdown > * + * { margin-top: var(--space-4); }
 .markdown :is(h1, h2, h3, h4) { font-size: var(--text-m); font-weight: 700; margin-top: var(--space-6); }
 .markdown :is(ul, ol) { padding-left: var(--space-6); }
-.markdown a { text-decoration: underline; }
+.markdown a { text-decoration: underline; text-underline-offset: 4px; }
 .markdown blockquote { padding-left: var(--space-4); border-left: var(--border-mark) solid var(--line); }
 code { background: var(--surface); border-radius: var(--radius-s); padding: 0 var(--space-1); }
 .markdown code { font-family: var(--code); font-variant-numeric: slashed-zero; font-size: var(--text-s); }
@@ -232,6 +233,9 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
 .note + .rows { margin-top: var(--space-4); }
 .page h1 { font: 400 var(--text-xl)/1.18 var(--display); color: var(--router); }
 .page h1 + .note { margin-top: var(--space-2); }
+.page :is(section p, .markdown) { max-width: 75ch; }
+.page section p { overflow-wrap: anywhere; text-wrap: pretty; }
+.actions > [role="group"] { flex-basis: 100%; }
 .page h2 { font-size: var(--text-m); font-weight: 700; margin: var(--space-12) 0 var(--space-2); }
 .chart { display: block; width: 100%; overflow: visible; }
 .chart text { fill: var(--muted); font: 500 var(--text-s) var(--body); }
