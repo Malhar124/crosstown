@@ -61,8 +61,8 @@ last question, if that model is larger. "Try Medium" below an answer of the smal
 
 **Chats.** The History page searches, opens, and deletes chats. You can copy an answer or its code, edit your last
 question, and get a new answer. A deleted chat loses all its text, but its time and cost stay in the totals. "Details"
-below an answer shows why the router selected the model, and the time and cost. The Activity pages have the requests,
-costs, and tests.
+below an answer shows why the router selected the model, and the time and cost. In a wide window, drag the line between
+the chat and the city to change their widths. The Activity pages have the requests, costs, and tests.
 
 **Recovery** (`recovery.py`, `breaker.py`). Each request tries each model one time only, in this order:
 
@@ -99,6 +99,10 @@ would wait forever without the second use.
 
 The browser uses only the address of the web app, which forwards `/api` to the gateway. The gateway refuses other sites.
 
+**Container** (`Dockerfile`). One container has the web app and the gateway, in public mode and without the local model.
+Only the web app is open to the internet. Run one copy only and give it a disk, because the chats are in SQLite and the
+running answers are in memory. `ops/test-container.sh` builds it and tests it with fake models and 512 MB of memory.
+
 **Cost.** `input tokens x input price + output tokens x output price`, at list price, although the free tier costs $0.
 The local model costs $0. This does not include electricity. The large model uses the price of the version that is not
 free. Each request keeps its price version. A stopped answer has no token count from the provider, so its count is an
@@ -117,31 +121,14 @@ estimate.
 | Bright buildings | The open chat. Click a different building to open its chat |
 | Name of a district | Click it to see all the chats of this district, then select one if you want to |
 
+In a window narrower than 1100 px, the city is a small strip without the list of a district. Use the History page there.
+
 You type the question first, and its subject selects the district and the building (`district.py`). Words such as
 "Goa" and "recipe" decide immediately. If no word agrees, the local model selects the district after the answer, so
 it delays nothing and the question stays on your Mac. A chat stays in the district of its first question. The
 animation never delays an answer. A deleted chat loses its building.
 
 ![The Requests page](docs/requests.png)
-
-## Deploy
-
-The `Dockerfile` puts the web app and the gateway in one container, in public mode and without the local model. Only the
-web app is open to the internet. `ops/test-container.sh` builds it and tests it with fake models and 512 MB of memory.
-
-The app needs a host that runs **one copy** and keeps a disk. Vercel and other hosts without a disk do not fit: the
-chats are in SQLite, and the running answers are in memory. `railway.json` has the settings for
-[Railway](https://railway.com):
-
-1. Make a new project from this GitHub repository. The first deploy can fail: the disk and the variables are missing.
-2. Add a volume to the service, with the mount path `/data`.
-3. Make a public address in the network settings.
-4. Add these variables: `CROSSTOWN_WEB_ORIGIN=https://${{RAILWAY_PUBLIC_DOMAIN}}`, `GEMINI_API_KEY`, `GROQ_API_KEY`, and
-   `OPENROUTER_API_KEY`. A model without a key is not used.
-5. Deploy, then open the address and ask a question.
-
-An update stops the site for some seconds. An answer that runs ends, and its text is saved. To go back, open the
-menu of an older deployment and select "Rollback". Turn on the daily backup of the volume, if your plan has it.
 
 ## Evaluation
 
@@ -189,7 +176,8 @@ no network and no file writes. The targets are 40% less cost and a loss of 5 poi
 
 ## Limits
 
-- One user on one computer. The gateway has no login and listens only on `127.0.0.1`.
+- Without public mode, the app is for one user on one computer. It has no login, and the gateway listens only on
+  `127.0.0.1`.
 - The router uses keywords. It can be wrong about a short question that is difficult.
 - The districts use English words. For other languages, the local model selects the district.
 - The local model is `llama3.2:3b`, which fits in 8 GB of RAM. With 16 GB, you can use `qwen3.5:4b`: run
