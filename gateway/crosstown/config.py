@@ -41,7 +41,7 @@ class Config:
     local_output: int = 1024
     cloud_output: int = 4096
     local_limit_s: float = 60
-    cloud_limit_s: float = 5
+    cloud_limit_s: float = 10  # Gemini sometimes needs more than 5 s for its first word
     large_limit_s: float = 20
     threshold: float = THRESHOLD
     dev: bool = False

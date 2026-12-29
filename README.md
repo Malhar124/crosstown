@@ -81,7 +81,7 @@ A model that is not set up is not in the list. The local model is not in it if t
 
 | Failure | Action |
 | --- | --- |
-| No token in the limit (small and medium 5 s, large 20 s, local 60 s) | Cancel the call and start the next model |
+| No token in the limit (small and medium 10 s, large 20 s, local 60 s) | Cancel the call and start the next model |
 | Error before the first token | Start the next model and show a notice |
 | Error after some tokens | Keep the partial text and start a new answer below it |
 | HTTP 429 | Obey `Retry-After` and use the other models until then |
