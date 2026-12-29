@@ -41,6 +41,8 @@ type Props = { message: ChatMessage; busy: boolean; traces: boolean; children?: 
 export function Answer({ message, busy, traces, children }: Props) {
   const { sections: list, usage } = sections(message.parts);
   const first = firstModel(list);
+  // The first reason tells why the router selected this model. Later ones only tell that a model failed.
+  const reason = list.find((section) => section.route)?.route?.reason ?? "";
   return (
     <>
       {list.map(({ route, text, notice }, i) => {
@@ -80,7 +82,7 @@ export function Answer({ message, busy, traces, children }: Props) {
                   ) : (
                     <b className={route.target}>{LABEL[route.target]} model.</b>
                   )}{" "}
-                  {route.reason.replace(/^You selected the \w+ model\./, "Your selection.")}
+                  {reason.replace(/^You selected the \w+ model\./, "Your selection.")}
                   {usage && ` ${seconds(usage.totalMs)}, ${dollars(usage.costUsd)}`}
                 </p>
                 {!busy && (
