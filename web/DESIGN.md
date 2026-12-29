@@ -50,6 +50,8 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 **Color**
 - A yellow frame or fill is the main action of the page. A red frame disconnects, deletes, or tells an error. All other
   frames are neutral.
+- Titles, large numbers, and your question are cream (`--text`). Their size makes them strong, so yellow and red keep
+  their meaning.
 - Neutral colors use one warm hue. Change only the lightness.
 - Each model has one color: green is local, blue is small, red is medium, lilac is large. Yellow is the router. A word
   always gives the same information.

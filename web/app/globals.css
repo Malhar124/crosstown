@@ -40,7 +40,7 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 .quiet { padding-inline: var(--space-2); margin-right: calc(-1 * var(--space-2)); color: var(--muted); }
 .quiet:hover { color: var(--text); }
 .icon { flex: none; width: var(--icon); height: var(--icon); margin-left: calc(-1 * var(--space-1)); }
-:is(.outline, .action).danger { border-color: var(--accent); }
+:is(.outline, .action).danger { border-color: var(--danger); }
 /* A link in a text has no frame, so a line shows that you can press it. */
 :is(p > a, .details a) { text-decoration: underline; text-underline-offset: 4px; }
 .edit textarea, .search input, .composer textarea {
@@ -129,10 +129,10 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
   /* Without this, "Show all" can stay in place while the question grows upward, out of view. */
   overflow-anchor: none;
 }
-.empty { font: 400 var(--text-xl)/1.18 var(--display); color: var(--router); text-wrap: balance; }
+.empty { font: 400 var(--text-xl)/1.18 var(--display); text-wrap: balance; }
 .turn:not(:first-child) { margin-top: var(--space-12); }
 .question {
-  font: 600 var(--text-l)/1.3 var(--body); color: var(--router);
+  font: 600 var(--text-l)/1.3 var(--body);
   overflow-wrap: anywhere; white-space: pre-wrap; scroll-margin-top: var(--space-4);
 }
 .question.short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; }
@@ -152,7 +152,7 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
 .examples .action { padding-block: var(--space-3); text-align: left; white-space: normal; }
 .edit label { display: block; margin-bottom: var(--space-2); font-weight: 600; }
 .edit textarea { field-sizing: content; min-height: 88px; max-height: 320px; resize: vertical; }
-.failure { margin-top: var(--space-6); padding: var(--space-4); border: var(--border-frame) solid var(--accent); border-radius: var(--radius-m); font-weight: 600; }
+.failure { margin-top: var(--space-6); padding: var(--space-4); border: var(--border-frame) solid var(--danger); border-radius: var(--radius-m); font-weight: 600; }
 .markdown { font-size: var(--text-m); overflow-wrap: anywhere; }
 .markdown > * + * { margin-top: var(--space-4); }
 .markdown :is(h1, h2, h3, h4) { font-size: var(--text-m); font-weight: 700; margin-top: var(--space-6); }
@@ -239,7 +239,7 @@ i.cut { background: repeating-conic-gradient(currentColor 0 25%, transparent 0 5
 :is(.timeline, .key) i.wait { height: var(--space-1); }
 .note { margin-top: var(--space-4); color: var(--muted); max-width: 75ch; }
 .note + .rows { margin-top: var(--space-4); }
-.page h1 { font: 400 var(--text-xl)/1.18 var(--display); color: var(--router); }
+.page h1 { font: 400 var(--text-xl)/1.18 var(--display); }
 .page h1 + .note { margin-top: var(--space-2); }
 .page :is(section p, .markdown) { max-width: 75ch; }
 .page section p { overflow-wrap: anywhere; text-wrap: pretty; }

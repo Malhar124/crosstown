@@ -57,7 +57,7 @@ export default async function CostsPage() {
               </span>
             </p>
             <svg className="chart" height="250" role="img" aria-label="Cost for each day. The table below has the values.">
-              <line x2="100%" y1="210" y2="210" stroke="var(--router)" strokeWidth="2" />
+              <line x2="100%" y1="210" y2="210" stroke="var(--frame)" strokeWidth="2" />
               {days.map((d, i) => {
                 const x = i * step;
                 const real = (d.cost_usd / top) * 180;

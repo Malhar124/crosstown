@@ -1,4 +1,4 @@
-/** The large red number on the moving yellow grid. The grid fills the frame. The number always fits in it. */
+/** The large number on the moving yellow grid. The grid fills the frame. The number always fits in it. */
 export function BigNumber({ value, label }: { value: string; label: string }) {
   const width = Math.min(1200, value.length * 220);
   const lines = Array.from({ length: 43 }, (_, i) => `M${(i - 1) * 34} 0V170`).join("");
@@ -18,7 +18,7 @@ export function BigNumber({ value, label }: { value: string; label: string }) {
           fontSize="150"
           fontWeight="700"
           fontFamily="var(--display)"
-          fill="var(--accent)"
+          fill="var(--text)"
           stroke="var(--bg)"
           strokeWidth="18"
           paintOrder="stroke"

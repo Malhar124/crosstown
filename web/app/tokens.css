@@ -14,9 +14,10 @@
   --small: #4d8dff;
   --medium: #ff4a2e;
   --large: #e7a6ff;
-  /* Errors and the large numbers. */
-  --accent: #ff4a2e;
+  /* Yellow is also the logo, the main action, the present page, and the focus. */
   --router: #ffc92e;
+  /* Errors, and frames that disconnect or delete. */
+  --danger: #ff4a2e;
   --strike: #cfe6ff;
 
   --display: var(--font-goldman), sans-serif;
