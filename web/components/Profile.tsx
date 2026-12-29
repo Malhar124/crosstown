@@ -80,7 +80,7 @@ export function Profile({ profile, status, failed }: Props) {
             <>
               <p>
                 Sign in to keep your chats for {days(open!.keep_days)}, and to have them on each device. You can use the
-                site without it.
+                site without it.{profile.chats > 0 && " The chats of this browser move to your account."}
               </p>
               <div className="actions">
                 <SignIn />
