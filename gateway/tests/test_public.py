@@ -48,6 +48,7 @@ def test_a_visitor_sees_only_their_own_chats(site):
         assert ledger["month"]["total"] == 1
         assert client.get("/costs").json()["days"][0]["requests"] == 1
     assert ben.get("/chats", params={"q": "secret"}).json()["chats"] == []
+    assert [c["id"] for c in ben.get("/chats", params={"district": "town"}).json()["chats"]] == ["b"]
 
 
 def test_a_visitor_cannot_change_the_chat_of_a_different_visitor(site):

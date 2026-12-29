@@ -139,6 +139,27 @@ def test_a_chat_stays_in_its_district_and_the_building_shows_the_new_subject(cit
     assert ollama["bodies"] == []
 
 
+def test_a_district_lists_all_its_chats_with_the_newest_first(city, ollama):
+    ollama["delay"] = 1.0
+    client = city()
+    ask(client, "Write a Python script", chat="c1")
+    ask(client, "Plan a weekend in Goa", chat="c2")
+    ask(client, "Explain a Python function", chat="c3")
+    ask(client, "Make it shorter", "m2", chat="c1")
+    ask(client, "Something with noodles", chat="c4")  # the local model still looks for its district
+
+    def chats(**query):
+        return [c["id"] for c in client.get("/chats", params=query).json()["chats"]]
+
+    assert chats(district="tech") == ["c1", "c3"]
+    assert chats(district="beach") == ["c2"]
+    assert chats(district="town") == ["c4"]  # the city shows it there too
+    assert chats(district="tech", q="script") == ["c1"]
+    assert chats(district="food") == chats(district="volcano") == []
+    client.delete("/chats/c3")
+    assert chats(district="tech") == ["c1"]
+
+
 def test_the_local_model_finds_the_district_when_no_word_agrees(city, ollama):
     client = city()
     assert ask(client, "Something with noodles")["district"] is None

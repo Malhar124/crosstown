@@ -84,6 +84,21 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
   border: var(--border-line) solid var(--line); border-radius: var(--radius-m); background: var(--bg); font-size: var(--text-s);
   overflow-wrap: anywhere; pointer-events: none;
 }
+/* The chats of a district. It starts where the chat panel starts: below the logo. */
+.district {
+  position: absolute; left: 0; width: min(var(--city-min), 100% - var(--edge)); max-height: 45svh;
+  top: calc(2 * var(--space-6) + var(--text-xl) + var(--space-1) + var(--space-2) + 2 * var(--border-mark));
+  display: flex; flex-direction: column; padding-block: var(--space-3) var(--space-2); outline: none;
+  background: var(--bg); border: var(--border-line) solid var(--line); border-radius: var(--radius-m);
+}
+.district > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.district > :is(div, .note, .chats) { padding-inline: var(--space-4); }
+.district h2 { font-size: var(--text-m); font-weight: 700; }
+.district h2 span { margin-left: var(--space-2); font-size: var(--text-s); font-weight: 500; color: var(--muted); }
+.district .note { margin-top: var(--space-2); }
+.district .note:empty { display: none; }
+.district .chats { margin-top: var(--space-2); overflow-y: auto; }
+.district .chats a { padding-block: var(--space-3); }
 .legend {
   display: grid; gap: var(--space-2); padding: var(--space-2) var(--edge) var(--edge) 0;
   font-size: var(--text-s); font-weight: 600;
@@ -231,7 +246,7 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
   .header nav { margin-left: var(--space-2); }
   .header .danger { order: 4; margin-left: auto; }
   .skyline { position: relative; left: 0; height: 120px; flex: none; margin-top: var(--space-2); order: 1; }
-  .legend, .divider { display: none; }
+  .legend, .divider, .district { display: none; }
   .panel { width: auto; margin-top: 0; order: 2; }
   .conversation { padding-block: var(--space-6) var(--space-4); }
   /* One row is too narrow for all the values, so it becomes a small grid. */

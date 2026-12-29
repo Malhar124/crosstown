@@ -7,6 +7,19 @@ import { Icon } from "./Icon";
 
 const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
+/** The title of a chat with its date. It opens the chat. */
+export function ChatItem({ chat, open, onClick }: { chat: ChatList["chats"][number]; open?: boolean; onClick?: () => void }) {
+  return (
+    <Link href={`/c/${chat.id}`} prefetch={false} onClick={onClick} aria-current={open ? "page" : undefined}>
+      <strong>{chat.title}</strong>
+      <span>
+        {date.format(chat.updated_at * 1000)}, {chat.questions} {chat.questions === 1 ? "question" : "questions"}
+        {open && ", open now"}
+      </span>
+    </Link>
+  );
+}
+
 export function History({ saved }: { saved: ChatList }) {
   const [list, setList] = useState(saved);
   const [search, setSearch] = useState("");
@@ -66,12 +79,7 @@ export function History({ saved }: { saved: ChatList }) {
       <ul className="chats">
         {list.chats.map((chat) => (
           <li key={chat.id}>
-            <Link href={`/c/${chat.id}`} prefetch={false}>
-              <strong>{chat.title}</strong>
-              <span>
-                {date.format(chat.updated_at * 1000)}, {chat.questions} {chat.questions === 1 ? "question" : "questions"}
-              </span>
-            </Link>
+            <ChatItem chat={chat} />
             {deleting === chat.id ? (
               <div className="actions" role="group" aria-label={`Delete "${chat.title}"? You cannot undo this.`}>
                 <button type="button" className="action danger" onClick={() => void remove(chat.id)}>

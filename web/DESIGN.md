@@ -76,6 +76,8 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 - The subject sets the shape only. Height is time, light is tokens, and color is the model.
 - A new building needs its words in `gateway/crosstown/district.py`, a name in `lib/skyline.ts`, and a shape in `lib/draw.ts`.
 - The animation follows the answer. It never delays it.
+- A building opens its chat. The name of a district shows a list of all its chats in the sky, and the open chat stays.
+  The list covers no name of a district. "Close", Escape, an empty place, or the same name closes it.
 
 **Pages**
 - Each page has its own title and description. The preview image is `app/opengraph-image.png`, 1200 x 630 px.

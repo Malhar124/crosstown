@@ -537,9 +537,10 @@ def create_app(
     async def get_chats(
         visitor: Visitor,
         q: Annotated[str, Query(max_length=200)] = "",
+        district: Annotated[str, Query(max_length=20)] = "",
         limit: Annotated[int, Query(ge=1, le=1000)] = 100,
     ) -> dict[str, Any]:
-        found = store.chats(visitor, q, limit + 1)
+        found = store.chats(visitor, q, limit + 1, district)
         return {"chats": found[:limit], "more": len(found) > limit}
 
     @app.delete("/chats/{chat_id}", status_code=204)

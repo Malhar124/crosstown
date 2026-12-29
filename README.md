@@ -115,6 +115,7 @@ estimate.
 | Broken tower next to a complete one | The first answer was lost, and the next model started a new one |
 | Dashed track, and dark stripes in the disc | This model is not available |
 | Bright buildings | The open chat. Click a different building to open its chat |
+| Name of a district | Click it to see all the chats of this district, then select one if you want to |
 
 You type the question first, and its subject selects the district and the building (`district.py`). Words such as
 "Goa" and "recipe" decide immediately. If no word agrees, the local model selects the district after the answer, so

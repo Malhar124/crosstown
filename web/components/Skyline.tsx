@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { describe, draw, drawFar, frame, GROUND, SIGN } from "@/lib/draw";
 import { LABEL, type RequestRow, type Target } from "@/lib/gateway";
 import { type Building, City, type District, DISTRICTS, isDistrict, night } from "@/lib/skyline";
+import { DistrictChats } from "./DistrictChats";
 
 type Props = {
   requests: RequestRow[];
@@ -33,7 +34,14 @@ export function Skyline(props: Props) {
   const latest = useRef(props);
   const changed = useRef(() => {});
   const goTo = useRef((_: District) => {});
+  const [open, setOpen] = useState<District>();
   const { requests, chat, live, asking, models, closed, lost, retry } = props;
+
+  /** The name of a district shows its chats. The same name again, or an empty place, closes the list. */
+  const select = useCallback((district?: District) => {
+    setOpen((now) => (now === district ? undefined : district));
+    if (district) goTo.current(district);
+  }, []);
 
   useEffect(() => {
     latest.current = { requests, chat, live, asking, models, closed, lost, retry };
@@ -181,7 +189,7 @@ export function Skyline(props: Props) {
       if (moved || moved === undefined || event.type === "pointercancel") return;
       const { building, lot } = find(event);
       if (building && building.chat !== latest.current.chat) router.push(`/c/${building.chat}`);
-      else if (lot) goTo.current(lot.district);
+      else select(lot?.district);
     };
     const leave = () => {
       hover = undefined;
@@ -228,7 +236,7 @@ export function Skyline(props: Props) {
       element.removeEventListener("wheel", wheel);
       changed.current = () => {};
     };
-  }, [router]);
+  }, [router, select]);
 
   const used = new Set(requests.filter((row) => row.query).map((row) => (isDistrict(row.district) ? row.district : "town")));
   const districts = (Object.keys(DISTRICTS) as District[]).filter((district) => used.has(district));
@@ -240,6 +248,7 @@ export function Skyline(props: Props) {
         aria-label="A flat city. Each building is one question, and each district is one subject. The History page has the same chats as a list."
       />
       <p ref={tip} className="tip" hidden />
+      {open && <DistrictChats key={open} district={open} chat={chat} onClose={() => setOpen(undefined)} />}
       <div className="legend">
         <p>
           The color is the model:{" "}
@@ -251,10 +260,16 @@ export function Skyline(props: Props) {
           ))}
           . The height is the time, and the light is the tokens.
         </p>
-        {districts.length > 1 && (
-          <nav aria-label="Districts of the city">
+        {districts.length > 0 && (
+          <nav aria-label="Chats of each district">
             {districts.map((district) => (
-              <button key={district} type="button" className="action" onClick={() => goTo.current(district)}>
+              <button
+                key={district}
+                type="button"
+                className="action"
+                aria-expanded={open === district}
+                onClick={() => select(district)}
+              >
                 {DISTRICTS[district].name}
               </button>
             ))}

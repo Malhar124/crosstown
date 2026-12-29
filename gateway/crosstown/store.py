@@ -153,8 +153,9 @@ class Store:
         ).fetchone()
         return row["chat_id"] if row else None
 
-    def chats(self, visitor: str, search: str, limit: int) -> list[dict[str, Any]]:
-        """The newest chats first. The search reads the text of questions and answers, not the metadata."""
+    def chats(self, visitor: str, search: str, limit: int, district: str = "") -> list[dict[str, Any]]:
+        """The newest chats first. The search reads the text of questions and answers, not the metadata.
+        A chat whose district is not known yet is in the town, as in the city of the web app."""
         rows = self.db.execute(
             """SELECT chat_id AS id, max(created_at) AS updated_at,
               count(*) FILTER (WHERE role = 'user') AS questions,
@@ -165,8 +166,10 @@ class Store:
               SELECT chat_id FROM messages JOIN owners USING (chat_id), json_each(parts) AS part
               WHERE visitor = :visitor AND json_extract(part.value, '$.type') = 'text'
                 AND instr(casefold(json_extract(part.value, '$.text')), :search)))
+              AND (:district = '' OR chat_id IN (
+                SELECT chat_id FROM places WHERE coalesce(district, 'town') = :district))
             GROUP BY chat_id ORDER BY max(seq) DESC LIMIT :limit""",
-            {"visitor": visitor, "search": search.strip().casefold(), "limit": limit},
+            {"visitor": visitor, "search": search.strip().casefold(), "limit": limit, "district": district},
         )
         return [dict(r) for r in rows]
 
