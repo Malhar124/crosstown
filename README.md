@@ -115,6 +115,7 @@ would wait forever without the second use.
   totals, without a person. "Download your data" gives all chats and requests as a file.
 
 The browser uses only the address of the web app, which forwards `/api` to the gateway. The gateway refuses other sites.
+`SECURITY.md` has the trust boundaries, the limits, and the accepted risks.
 
 **Container** (`Dockerfile`). One container has the web app and the gateway, in public mode and without the local model.
 Only the web app is open to the internet. Run one copy only and give it a disk, because the chats are in SQLite and the
