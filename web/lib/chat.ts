@@ -7,3 +7,16 @@ export function chatPath(): string {
   const id = sessionStorage.getItem("chat");
   return id ? `/c/${id}` : "/";
 }
+
+/** The chats in groups, one for each day in the time zone of the reader. The order stays the same. */
+export function byDay<Chat extends { updated_at: number }>(chats: Chat[], now: number, timeZone: string): [string, Chat[]][] {
+  const { format } = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone });
+  const names = new Map([[format(now - 24 * 3600 * 1000), "Yesterday"], [format(now), "Today"]]);
+  const days = new Map<string, Chat[]>();
+  for (const chat of chats) {
+    const date = format(chat.updated_at * 1000);
+    const day = names.get(date) ?? date;
+    days.set(day, [...(days.get(day) ?? []), chat]);
+  }
+  return [...days];
+}

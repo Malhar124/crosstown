@@ -22,7 +22,7 @@ export default async function HistoryPage() {
         <p className="note">
           A new chat shows here after its first question. <ChatLife status={status} />
         </p>
-        <History saved={chats} />
+        <History saved={chats} loaded={Date.now()} zone={Intl.DateTimeFormat().resolvedOptions().timeZone} />
       </main>
     </>
   );

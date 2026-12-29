@@ -32,7 +32,7 @@ export type UsageData = {
 export type ChatMessage = UIMessage<unknown, { route: RouteData; notice: NoticeData; usage: UsageData }>;
 
 export type ChatList = {
-  chats: { id: string; title: string; updated_at: number; questions: number }[];
+  chats: { id: string; title: string; updated_at: number; questions: number; district: string }[];
   more: boolean;
 };
 

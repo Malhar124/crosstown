@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { firstModel, markMath, sections } from "./answer.ts";
-import { chatPath, keepChat } from "./chat.ts";
+import { byDay, chatPath, keepChat } from "./chat.ts";
 import { COLOR, SHAPE_NAMES } from "./draw.ts";
 import {
   type Attempt,
@@ -374,4 +374,14 @@ test("all timelines have one scale, and a lost answer is not hidden", () => {
   const two = timeline([attempt("medium", "failed", 0, null, 1000), attempt("local", "stopped", 1500, 2000, 4000)], 10_000);
   assert.deepEqual(two, [{ target: "medium", cut: true, wait: 10, answer: 0 }, { target: "local", cut: true, wait: 10, answer: 20 }]);
   assert.deepEqual(timeline([], 0), []);
+});
+
+test("History has one group for each day of the reader, not of the server", () => {
+  const at = (iso: string) => ({ updated_at: Date.parse(iso) / 1000 });
+  const now = Date.parse("2026-12-29T03:00:00Z");
+  const list = [at("2026-12-29T02:00:00Z"), at("2026-12-28T20:00:00Z"), at("2026-12-28T10:00:00Z"), at("2026-12-27T10:00:00Z"), at("2025-12-27T10:00:00Z")];
+  const days = (zone: string) => byDay(list, now, zone).map(([day, chats]) => [day, chats.length]);
+  assert.deepEqual(days("UTC"), [["Today", 1], ["Yesterday", 2], ["27 December 2026", 1], ["27 December 2025", 1]]);
+  assert.deepEqual(days("Asia/Kolkata"), [["Today", 2], ["Yesterday", 1], ["27 December 2026", 1], ["27 December 2025", 1]]);
+  assert.deepEqual(byDay([], now, "UTC"), []);
 });

@@ -156,6 +156,8 @@ def test_a_district_lists_all_its_chats_with_the_newest_first(city, ollama):
     assert chats(district="town") == ["c4"]  # the city shows it there too
     assert chats(district="tech", q="script") == ["c1"]
     assert chats(district="food") == chats(district="volcano") == []
+    found = [(c["id"], c["district"]) for c in client.get("/chats").json()["chats"]]
+    assert sorted(found) == [("c1", "tech"), ("c2", "beach"), ("c3", "tech"), ("c4", "town")]
     client.delete("/chats/c3")
     assert chats(district="tech") == ["c1"]
 

@@ -41,6 +41,8 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 **Borders and sizes**
 - `--border-line` (1 px, `--line`) separates rows and parts. You cannot press it.
 - `--border-frame` (2 px, `--frame`) is around each button and field. Hover makes it `--text`.
+- A button that comes again on each row ("Delete" in History, "Copy" on code) has no frame before the hover, so that the
+  text of the row is stronger. The question "Delete forever" or "Keep" has its frames.
 - `--border-mark` (3 px) is the present page, the focus ring, the logo, and a quote.
 - A button is `--target` high (44 px). A field and its button are `--field` high (56 px).
 - Radius: `s` for code in text, `m` for controls and boxes, `l` for the chat panel only.

@@ -5,6 +5,8 @@ import { type ChatList, get } from "@/lib/gateway";
 import { type District, DISTRICTS } from "@/lib/skyline";
 import { ChatItem } from "./History";
 
+const date = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
 type Props = { district: District; /** The open chat. */ chat: string; onClose: () => void };
 
 /** All chats of one district, over the sky of the city. The city below stays in use. */
@@ -67,7 +69,7 @@ export function DistrictChats({ district, chat, onClose }: Props) {
         <ul className="chats">
           {list.chats.map((each) => (
             <li key={each.id}>
-              <ChatItem chat={each} open={each.id === chat} onClick={onClose} />
+              <ChatItem chat={each} detail={date.format(each.updated_at * 1000)} open={each.id === chat} onClick={onClose} />
             </li>
           ))}
         </ul>

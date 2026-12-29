@@ -35,6 +35,10 @@ button:active, :is(.outline, .action):active { transform: scale(0.97); }
   font-size: var(--text-s); font-weight: 600;
 }
 .outline { border-color: var(--router); }
+/* A button that comes again on each row or code block. Its icon and word show that you can press it. */
+:is(.quiet, .code .action):not(:hover) { border-color: transparent; }
+.quiet { padding-inline: var(--space-2); margin-right: calc(-1 * var(--space-2)); color: var(--muted); }
+.quiet:hover { color: var(--text); }
 .icon { flex: none; width: var(--icon); height: var(--icon); margin-left: calc(-1 * var(--space-1)); }
 :is(.outline, .action).danger { border-color: var(--accent); }
 /* A link in a text has no frame, so a line shows that you can press it. */
@@ -160,7 +164,6 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
 .markdown pre { background: var(--surface); border-radius: var(--radius-m); padding: var(--space-3) var(--space-4); overflow-x: auto; overflow-wrap: normal; }
 .code { background: var(--surface); border-radius: var(--radius-m); }
 .code .action { display: flex; margin-left: auto; background: none; }
-.code .action:not(:hover) { border-color: transparent; }
 .markdown .code pre { padding-top: 0; }
 .markdown .scroll-x, .markdown .katex-display { overflow-x: auto; overflow-y: hidden; }
 .markdown table { border-collapse: collapse; font-size: var(--text-s); overflow-wrap: normal; }
@@ -195,7 +198,8 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
   position: absolute; left: var(--space-4); bottom: calc((var(--field) - var(--icon)) / 2); margin: 0;
   color: var(--muted); pointer-events: none;
 }
-.chats { list-style: none; margin-top: var(--space-6); }
+.page .day { margin-top: var(--space-8); font-size: var(--text-s); font-weight: 600; color: var(--muted); }
+.chats { list-style: none; }
 .chats li { display: flex; align-items: center; gap: var(--space-2) var(--space-4); border-top: var(--border-line) solid var(--line); }
 .chats a { flex: 1; min-width: 0; padding: var(--space-4) 0; }
 /* The light goes past the row on each side, so that the text stays on the left edge. */

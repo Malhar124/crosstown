@@ -228,6 +228,7 @@ class Store:
         rows = self.db.execute(
             """SELECT chat_id AS id, max(created_at) AS updated_at,
               count(*) FILTER (WHERE role = 'user') AS questions,
+              coalesce((SELECT max(district) FROM places WHERE chat_id = m.chat_id), 'town') AS district,
               (SELECT substr(json_extract(parts, '$[0].text'), 1, 200) FROM messages
                 WHERE chat_id = m.chat_id AND role = 'user' ORDER BY seq LIMIT 1) AS title
             FROM messages AS m JOIN owners USING (chat_id)
