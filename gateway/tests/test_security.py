@@ -72,10 +72,19 @@ def test_the_address_is_not_saved_and_not_logged(site, tmp_path, caplog):
 # --- S3: a question cannot stop the gateway for the other visitors -----------------------------------
 
 
-@pytest.mark.parametrize("text", ["x" + "\n" * 20_000 + "x", "x" + "\t\n" * 10_000 + "x", "a" * 20_000])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "x" + "\n" * 20_000 + "x",
+        "x" + "\t\n" * 10_000 + "x",
+        "a" * 20_000,
+        " " * 20_000 + "x",
+        "why" + " " * 20_000 + "x",
+    ],
+)
 def test_the_router_is_fast_for_each_text(text):
     start = time.perf_counter()
-    route(text, prompt_tokens=10)
+    route(text, prompt_tokens=10, before="large")  # `before` starts the check for a follow-up
     assert time.perf_counter() - start < 0.3  # before: 1 to 7 s
 
 

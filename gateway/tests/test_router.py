@@ -71,7 +71,17 @@ def test_score_at_the_threshold_uses_api():
 
 
 @pytest.mark.parametrize(
-    "query", ["make it faster", "Why?", "Now add comments", "Explain step 2", "continue"]
+    "query",
+    [
+        "make it faster",
+        "Why?",
+        "Now add comments",
+        "Explain step 2",
+        "continue",
+        "Can you translate that to Spanish?",
+        "What are the main causes of that?",
+        "Now change it so that a child of five years can understand each of the words",
+    ],
 )
 def test_follow_up_to_a_cloud_answer_uses_api(query):
     assert route(query).target == "local"
@@ -148,3 +158,34 @@ def test_follow_up_keeps_the_larger_size():
     assert route("make it faster", before="large", available=ALL).target == "large"
     assert route("make it faster", before="small", available=ALL).target == "small"
     assert route(HARD, before="small", available=ALL).target == "medium"
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Explain why the sky is blue in three sentences.",
+        "Why do cats sleep so much?",
+        "A rectangle has a perimeter of 54 and a length of 16. What is its area?",
+        "When is it better to use a queue than a direct HTTP call between two services?",
+    ],
+)
+def test_new_question_after_a_medium_answer_goes_to_the_small_model(query):
+    assert route(query, before="medium", available=ALL).target == "small"
+
+
+@pytest.mark.parametrize(
+    "query",
+    ["What is 15% of 80?", "Write a poem about rain.", "List the planets as JSON.", "Suggest a gift."],
+)
+def test_one_difficult_part_is_for_the_small_cloud_model_but_not_for_the_local_one(query):
+    assert route(query, available=ALL).order == ("small", "medium", "large", "local")
+    assert route(query, available=TWO).target == "medium"
+
+
+def test_two_difficult_parts_are_for_the_medium_model():
+    assert route("Write a Python function that reverses a string.", available=ALL).target == "medium"
+    assert route("Prove that the square root of 2 is irrational.", available=ALL).target == "medium"
+
+
+def test_manual_small_without_a_small_model_uses_the_next_model():
+    assert route(HARD, mode="small", available=TWO).order == ("local", "medium")

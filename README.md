@@ -56,10 +56,12 @@ flowchart TD
 ```
 
 **Router** (`gateway/crosstown/router.py`). A pure function. It adds points for code, mathematics, data extraction,
-writing, advice, many instructions, and long input. Below the threshold, the small model answers. At or above it, the
-medium model answers. Only the highest score, 1.0, goes to the large model, because its free limit is small. This value
-is not measured yet. A manual selection always wins. A follow-up such as "make it faster" stays with the model of the
-last question, if that model is larger. "Try Medium" below an answer of the small model corrects a wrong selection.
+writing, advice, many instructions, and long input. Below 0.35, the small model answers. At or above it, the medium
+model answers. So one difficult part alone, such as a percentage, stays with the small model. Without a small cloud
+model, the local model answers the easy questions, and the limit is 0.25. Only the highest score, 1.0, goes to the large
+model, because its free limit is small. Only the 0.25 is measured. A manual selection always wins. A short follow-up
+such as "make it faster" stays with the model of the last question, if that model is larger. "Try Medium" below an
+answer of the small model corrects a wrong selection.
 
 **Chats.** The History page shows the chats of each day, and searches, opens, and deletes them. You can copy an answer
 or its code, edit your last question, and get a new answer. A deleted chat loses all its text, but its time and cost
@@ -72,7 +74,7 @@ stores, and how long.
 
 | Selected | Then |
 | --- | --- |
-| Small | Local, medium, large |
+| Small | Local, medium, large. With a difficult part: medium, large, local |
 | Medium | Large, small, local |
 | Large | Medium, small, local |
 | Local | None. The question never goes to a provider |
