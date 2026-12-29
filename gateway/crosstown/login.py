@@ -72,7 +72,7 @@ class Google:
 
     async def finish(self, cookie: str, state: str, code: str) -> Identity:
         """Google accepts each code one time.
-        shortcut: no limit for the number of logins. Add one if somebody uses it to send many calls to Google."""
+        shortcut: no limit for the number of logins. Add one if somebody uses it to call Google often."""
         if not cookie or not same(derive("state", cookie), state):
             raise LoginError("this browser did not start this login")
         try:
