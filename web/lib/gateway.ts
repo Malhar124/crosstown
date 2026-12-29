@@ -131,11 +131,12 @@ export function modelState(status: Status, failed: Target[] = []) {
   };
 }
 
-export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+/** The space before a unit does not break at the end of a line. */
+export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}\u00a0s`;
 
 export function dollars(usd: number): string {
   if (usd === 0) return "Free";
-  if (usd < 0.00001) return "< $0.00001";
+  if (usd < 0.00001) return "<\u00a0$0.00001";
   return `$${usd.toFixed(usd < 0.1 ? 5 : 2)}`;
 }
 

@@ -15,6 +15,7 @@ import {
   refusal,
   type RequestRow,
   savedPercent,
+  seconds,
   shortModel,
   type Status,
   type Target,
@@ -286,7 +287,7 @@ test("the site tells how long a chat stays, and offers a login only if one is po
 test("cost text never shows a real cost as zero", () => {
   assert.equal(dollars(0), "Free");
   assert.equal(dollars(0.00024), "$0.00024");
-  assert.equal(dollars(0.000001), "< $0.00001");
+  assert.equal(dollars(0.000001), "<\u00a0$0.00001");
   assert.equal(dollars(1.5), "$1.50");
 });
 
@@ -349,4 +350,8 @@ test("the style sheet uses only the spaces, borders, and text sizes of the desig
   const names = (text: string, pattern: RegExp) => new Set(text.match(pattern));
   const defined = names(read("tokens.css") + css, /--[a-z0-9-]+(?=:)/g);
   assert.deepEqual([...names(css, /(?<=var\()--[a-z0-9-]+/g)].filter((name) => !defined.has(name)), []);
+});
+
+test("a line does not break between a number and its unit", () => {
+  assert.equal(seconds(4000), "4.0\u00a0s");
 });
