@@ -1,6 +1,7 @@
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -46,6 +47,28 @@ class Config:
     fallback: bool = True
 
 
+def yes_or_no(name: str, raw: str) -> bool:
+    """A wrong word must not become "no": without public mode, all visitors share all chats."""
+    word = raw.strip().lower()
+    if word not in ("1", "true", "yes", "on", "0", "false", "no", "off"):
+        raise SystemExit(f"{name} must be true or false.")
+    return word in ("1", "true", "yes", "on")
+
+
+def check(config: Config) -> None:
+    """Stops the start if the settings are not safe together."""
+    site = urlsplit(config.web_origin)
+    local = site.hostname in ("localhost", "127.0.0.1")
+    if site.scheme not in ("http", "https") or not site.hostname:
+        raise SystemExit("CROSSTOWN_WEB_ORIGIN must be an address, for example https://example.com")
+    if not local and not (config.public and site.scheme == "https"):
+        raise SystemExit(
+            "CROSSTOWN_WEB_ORIGIN is a public address. It needs https and CROSSTOWN_PUBLIC=true."
+        )
+    if config.public and config.dev:
+        raise SystemExit("Public mode does not permit CROSSTOWN_DEV: a visitor could disconnect the cloud.")
+
+
 def load() -> Config:
     """Each field can be set in `.env` or the environment as CROSSTOWN_<FIELD>."""
     load_dotenv(ROOT / ".env")
@@ -54,7 +77,11 @@ def load() -> Config:
             os.environ.pop(name, None)  # `.env.example` has empty keys: treat them as missing
     values = {}
     for name, kind in Config.__annotations__.items():
-        raw = os.environ.get(f"CROSSTOWN_{name.upper()}")
+        variable = f"CROSSTOWN_{name.upper()}"
+        raw = os.environ.get(variable)
         if raw:
-            values[name] = raw.lower() in ("1", "true") if kind is bool else kind(raw)
+            try:
+                values[name] = yes_or_no(variable, raw) if kind is bool else kind(raw)
+            except ValueError:
+                raise SystemExit(f"{variable} must be a number.") from None
     return Config(**values)

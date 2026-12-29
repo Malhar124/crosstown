@@ -219,8 +219,7 @@ def create_app(
     google: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     config = config or settings.load()
-    if config.public and config.dev:
-        raise SystemExit("Public mode does not permit CROSSTOWN_DEV: a visitor could disconnect the cloud.")
+    settings.check(config)
     store = Store(config.db)
     store.place_old_requests()
     telemetry = Telemetry()
