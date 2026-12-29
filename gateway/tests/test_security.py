@@ -1,5 +1,6 @@
 """Attacks that must not work. The numbers are the findings of the audit: see SECURITY.md."""
 
+import logging
 import time
 
 import pytest
@@ -39,6 +40,33 @@ def send(client, *args, **kwargs):
     return client.post("/chat", json=question(*args, **kwargs))
 
 
+# --- S1: one person cannot use the limit of all visitors -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "addresses",
+    [
+        ["203.0.113.1"] * 3,
+        ["2001:db8:1:2::1", "2001:db8:1:2:ffff::9", "2001:db8:1:2::3"],  # one customer has all of these
+        ["203.0.113.1", "::ffff:203.0.113.1", "::ffff:cb00:7101"],
+        [None, "not an address", ""],  # without an address, all share one limit
+    ],
+)
+def test_a_person_without_a_cookie_does_not_start_again(site, addresses):
+    browser = site(address_day=2)
+    assert [send(browser(a), chat=f"c{i}").status_code for i, a in enumerate(addresses)] == [200, 200, 429]
+    assert send(browser("198.51.100.7"), chat="other").status_code == 200
+
+
+def test_the_address_is_not_saved_and_not_logged(site, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+    client = site(address_day=1)("203.0.113.77")
+    assert [send(client, chat=chat).status_code for chat in ("a", "b")] == [200, 429]
+    assert "203.0.113.77" not in caplog.text
+    for file in tmp_path.glob("test.db*"):
+        assert b"203.0.113.77" not in file.read_bytes()
+
+
 # --- S3: a question cannot stop the gateway for the other visitors -----------------------------------
 
 
@@ -76,6 +104,20 @@ def test_the_usual_words_for_yes_and_no(monkeypatch, value, public):
 def test_an_unsafe_address_stops_the_start(site, change):
     with pytest.raises(SystemExit, match="CROSSTOWN_WEB_ORIGIN"):
         site(**change)
+
+
+# --- S7: each address has a limit for all requests ----------------------------------------------------
+
+
+def test_an_address_has_a_limit_for_all_requests(site, monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1_800_000_000.0)
+    browser = site()
+    client = browser()
+    codes = [client.get("/chats", params={"q": "a"}).status_code for _ in range(301)]
+    assert (set(codes[:300]), codes[300]) == ({200}, 429)
+    assert browser("198.51.100.7").get("/chats").status_code == 200
+    monkeypatch.setattr(time, "time", lambda: 1_800_000_060.0)
+    assert client.get("/chats").status_code == 200
 
 
 def test_a_limit_that_is_not_a_number_stops_the_start(monkeypatch):

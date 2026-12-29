@@ -27,6 +27,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from . import config as settings
 from .breaker import Breaker
 from .district import Place, ask_model, place_in_chat
+from .limits import Limit, address_of
 from .login import MAX_AGE, Google, LoginError
 from .models import FakeModel, LiteLLMModel, Messages, Model, Switchable, has_key
 from .recovery import Attempt, Backend, run
@@ -286,12 +287,22 @@ def create_app(
         login = Google(config.google_client_id, config.google_client_secret, origin, google)
     guest_days = config.guest_days if login else config.keep_days
 
-    def only_our_site(request: Request) -> None:
+    questions_a_day = Limit(config.address_day, 86400)
+    requests_a_minute = Limit(300, 60)  # a page needs up to four
+    slow_a_minute = Limit(10, 60)  # requests that call Google or read all data
+
+    async def only_our_site(request: Request) -> None:
         """The web app forwards the requests of the browser, so a different site must not use it."""
         if request.headers.get("origin", origins[0]) not in origins:
             raise HTTPException(403, "This site cannot use the gateway.")
         if request.headers.get("x-forwarded-host", hosts[0]) not in hosts:
             raise HTTPException(403, "This address is not permitted. Set CROSSTOWN_WEB_ORIGIN.")
+        if config.public and not requests_a_minute.take(address_of(request)):
+            raise HTTPException(429, "There are too many requests. Wait one minute, then try again.")
+
+    async def not_often(request: Request) -> None:
+        if config.public and not slow_a_minute.take(address_of(request)):
+            raise HTTPException(429, "You did this many times. Wait one minute, then try again.")
 
     app = FastAPI(
         title="Crosstown gateway",
@@ -471,7 +482,7 @@ def create_app(
         own = sum(live.visitor == visitor for live in running.values())
         return minute + own, day + own, total + len(running)
 
-    def check_limits(visitor: str, body: ChatRequest) -> None:
+    def check_limits(visitor: str, body: ChatRequest, address: str) -> None:
         """The free limits of the providers are for all visitors together."""
         if len(body.message.text) > config.max_question:
             raise HTTPException(
@@ -492,6 +503,8 @@ def create_app(
             raise HTTPException(
                 429, "All visitors together reached the limit for one day. Wait until tomorrow."
             )
+        if not questions_a_day.take(address):
+            raise HTTPException(429, "Your network reached the limit for one day. Wait until tomorrow.")
 
     def keep_cookie(response: Response, token: str) -> None:
         age = config.keep_days * 86400
@@ -516,7 +529,8 @@ def create_app(
         while live := running.get(body.id):
             await live.stop()
         if config.public:
-            check_limits(visitor, body)  # no `await` from here to `running`, so parallel questions all count
+            # No `await` from here to `running`, so parallel questions all count.
+            check_limits(visitor, body, address_of(request))
         for task in finding:
             task.cancel()
         store.save_question(visitor, body.id, body.message.id, body.message.text)
@@ -663,7 +677,7 @@ def create_app(
             )
             return response
 
-        @app.get("/login/callback")
+        @app.get("/login/callback", dependencies=[Depends(not_often)])
         async def finish_login(
             request: Request, state: str = "", code: str = "", error: str = ""
         ) -> RedirectResponse:

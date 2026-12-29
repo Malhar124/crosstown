@@ -95,6 +95,8 @@ would wait forever without the second use.
 
 - A random cookie separates the visitors. The database has only its hash. Without the cookie, the chats are lost.
 - One visitor can ask 6 questions a minute and 40 a day. All visitors together can ask 400 a day.
+- One network address can ask 100 questions a day, so a new cookie does not start a new limit. The host in front of the
+  app must write the address in `X-Real-IP`.
 - A question has a maximum of 8,000 characters. A long chat must start again.
 - A chat is deleted 30 days after its last question.
 - The page tells visitors that the providers can use their questions.

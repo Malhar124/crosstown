@@ -33,6 +33,7 @@ export default async function PrivacyPage() {
               </li>
             )}
             {open && <li>A cookie in your browser, so that no other visitor can open your chats. The site stores only a check value of it.</li>}
+            {open && <li>The address of your network, to limit the number of questions in a day. It is only in memory, not in a file.</li>}
             <li>Your browser also keeps your model selection and the width of the chat.</li>
           </ul>
           <h2>How long</h2>

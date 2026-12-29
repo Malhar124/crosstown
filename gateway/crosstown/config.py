@@ -22,11 +22,12 @@ class Config:
     ollama_url: str = "http://127.0.0.1:11434"
     web_origin: str = "http://localhost:3000"
     # Public mode: each visitor has their own chats, and the limits below apply.
-    # shortcut: a visitor is a cookie, so a person can delete it and start again. Only `total_day` stops them.
-    # Add a limit for each address in front of the app if somebody uses the full day limit.
+    # A visitor is a cookie, so a person can delete it and start again. `address_day` stops them. It is higher
+    # than `visitor_day`, because the people in one office or home can share an address.
     public: bool = False
     visitor_minute: int = 6
     visitor_day: int = 40
+    address_day: int = 100
     total_day: int = 400
     max_question: int = 8000  # characters
     max_prompt_tokens: int = 6000  # a longer chat uses the free limits too quickly

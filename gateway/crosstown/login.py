@@ -71,8 +71,7 @@ class Google:
         return str(httpx.URL(AUTHORIZE, params=query)), cookie
 
     async def finish(self, cookie: str, state: str, code: str) -> Identity:
-        """Google accepts each code one time.
-        shortcut: no limit for the number of logins. Add one if somebody uses it to call Google often."""
+        """Google accepts each code one time."""
         if not cookie or not same(derive("state", cookie), state):
             raise LoginError("this browser did not start this login")
         try:
