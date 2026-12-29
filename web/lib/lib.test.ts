@@ -384,4 +384,7 @@ test("History has one group for each day of the reader, not of the server", () =
   assert.deepEqual(days("UTC"), [["Today", 1], ["Yesterday", 2], ["27 December 2026", 1], ["27 December 2025", 1]]);
   assert.deepEqual(days("Asia/Kolkata"), [["Today", 2], ["Yesterday", 1], ["27 December 2026", 1], ["27 December 2025", 1]]);
   assert.deepEqual(byDay([], now, "UTC"), []);
+  // Sunday, 8 March 2026, has only 23 hours in New York. It is still yesterday on Monday at 00:30.
+  const [day] = byDay([at("2026-03-08T20:00:00Z")], Date.parse("2026-03-09T04:30:00Z"), "America/New_York");
+  assert.equal(day?.[0], "Yesterday");
 });

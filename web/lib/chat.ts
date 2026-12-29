@@ -11,7 +11,10 @@ export function chatPath(): string {
 /** The chats in groups, one for each day in the time zone of the reader. The order stays the same. */
 export function byDay<Chat extends { updated_at: number }>(chats: Chat[], now: number, timeZone: string): [string, Chat[]][] {
   const { format } = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone });
-  const names = new Map([[format(now - 24 * 3600 * 1000), "Yesterday"], [format(now), "Today"]]);
+  // A day can have 23 or 25 hours, so go back one hour at a time.
+  let yesterday = now;
+  while (format(yesterday) === format(now)) yesterday -= 3600 * 1000;
+  const names = new Map([[format(now), "Today"], [format(yesterday), "Yesterday"]]);
   const days = new Map<string, Chat[]>();
   for (const chat of chats) {
     const date = format(chat.updated_at * 1000);
