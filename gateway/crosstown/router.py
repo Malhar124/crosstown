@@ -25,7 +25,7 @@ LARGE_THRESHOLD = 1.0
 CODE = re.compile(
     r"```|\b(?:python|javascript|typescript|java|rust|golang|sql|bash|regex|css|html|def|class|function|"
     r"algorithm|compile|refactor|debug|stack trace|traceback|exception|unit test|big-?o|index(?:es)?|query|"
-    r"async|recursion|recursive|api|docker|kubernetes)\b|\w+\([^)]*\)|[{};]\s*$",
+    r"async|recursion|recursive|api|docker|kubernetes)\b|\b\w+\([^)]*\)|[{};]\s*$",
     re.IGNORECASE | re.MULTILINE,
 )
 MATH = re.compile(
@@ -50,7 +50,7 @@ SIGNS = {
     "writing": WRITING,
     "advice": ADVICE,
 }
-LIST_ITEM = re.compile(r"^\s*(?:[-*]|\d+[.)])\s+", re.MULTILINE)
+LIST_ITEM = re.compile(r"^[ \t]*(?:[-*]|\d+[.)])\s+", re.MULTILINE)
 CLAUSE = re.compile(r"[.;?!]\s+|\b(?:and then|then|also|finally)\b", re.IGNORECASE)
 # shortcut: words only. It misses a follow-up that has none of them: "Try the cloud" corrects that.
 FOLLOW_UP = re.compile(
