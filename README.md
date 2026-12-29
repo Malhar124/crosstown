@@ -110,7 +110,7 @@ would wait forever without the second use.
 - The app asks Google only for the account number and the email. The account number is the key, because an email can
   change. The database has only the hash of the cookie, and a log out ends the login on the server.
 - "Delete account" on the Profile page removes the email, the account number, and the text of all chats. The time and the cost stay in the
-  totals, without a person.
+  totals, without a person. "Download your data" gives all chats and requests as a file.
 
 The browser uses only the address of the web app, which forwards `/api` to the gateway. The gateway refuses other sites.
 

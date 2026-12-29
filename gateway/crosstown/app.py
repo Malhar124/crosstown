@@ -23,6 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from opentelemetry import trace
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -124,6 +125,23 @@ class BodyLimit:
         await self.app(scope, limited, send)
 
 
+class PrivateReplies:
+    """No cache keeps a reply, and no browser opens one as a page."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def private(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("cache-control", "no-store")
+                headers["x-content-type-options"] = "nosniff"
+            await send(message)
+
+        await self.app(scope, receive, private)
+
+
 class Live:
     """One running answer. It continues without a reader, and each reader gets all events from the start."""
 
@@ -162,7 +180,7 @@ class Live:
 
 def event_stream(live: Live) -> StreamingResponse:
     # "no-transform": the web server must not compress the stream, because that holds the words back.
-    headers = {"x-vercel-ai-ui-message-stream": "v1", "cache-control": "no-cache, no-transform"}
+    headers = {"x-vercel-ai-ui-message-stream": "v1", "cache-control": "no-store, no-transform"}
     return StreamingResponse(live.read(), media_type="text/event-stream", headers=headers)
 
 
@@ -329,6 +347,7 @@ def create_app(
     app.state.public = config.public
     app.state.store = store
     app.add_middleware(BodyLimit)
+    app.add_middleware(PrivateReplies)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
     @app.exception_handler(StarletteHTTPException)
@@ -691,6 +710,17 @@ def create_app(
             "questions": questions(visitor)[1],
             "limit": config.visitor_day if config.public else None,
             "chats": len(store.chat_ids(visitor)),
+        }
+
+    @app.get("/export", dependencies=[Depends(not_often)])
+    async def export(visitor: Visitor, response: Response) -> dict[str, Any]:
+        """All data of this visitor, as a file."""
+        response.headers["content-disposition"] = 'attachment; filename="crosstown.json"'
+        ids = store.chat_ids(visitor)
+        return {
+            "email": store.email(visitor),
+            "chats": [{"id": chat_id, "messages": store.messages(chat_id)} for chat_id in ids],
+            "requests": store.requests(visitor, -1),
         }
 
     @app.post("/logout", status_code=204)

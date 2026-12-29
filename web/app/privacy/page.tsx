@@ -53,7 +53,7 @@ export default async function PrivacyPage() {
             )}
             <li>The time, the model, and the cost stay in the totals, without your text.</li>
             <li>
-              You can delete your data at any time on the <Link href="/profile">Profile</Link> page.
+              You can download or delete your data at any time on the <Link href="/profile">Profile</Link> page.
             </li>
           </ul>
           {others && (

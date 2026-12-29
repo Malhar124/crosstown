@@ -6,6 +6,7 @@ import time
 import uuid
 from collections.abc import Iterable
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any
 
 from .district import Place, default_building, place_in_chat
@@ -76,6 +77,8 @@ class Price:
 
 class Store:
     def __init__(self, path: str):
+        Path(path).touch()
+        Path(path).chmod(0o600)  # SQLite gives its other two files the same permissions
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.execute("PRAGMA journal_mode = WAL")

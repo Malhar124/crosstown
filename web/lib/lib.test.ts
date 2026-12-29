@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { firstModel, markMath, sections } from "./answer.ts";
 import { byDay, chatPath, keepChat } from "./chat.ts";
@@ -352,6 +352,18 @@ test("the style sheet uses only the spaces, borders, and text sizes of the desig
   const names = (text: string, pattern: RegExp) => new Set(text.match(pattern));
   const defined = names(read("tokens.css") + css, /--[a-z0-9-]+(?=:)/g);
   assert.deepEqual([...names(css, /(?<=var\()--[a-z0-9-]+/g)].filter((name) => !defined.has(name)), []);
+});
+
+test("no link has the internal address of the gateway", () => {
+  // `GATEWAY` is the internal address when the server makes the page. Only a fetch in the browser can use it.
+  const files = ["../components", "../app"].flatMap((dir) =>
+    readdirSync(new URL(dir, import.meta.url), { recursive: true }).map((file) => `${dir}/${file}`),
+  );
+  const pages = files.filter((file) => file.endsWith(".tsx"));
+  assert.ok(pages.length > 10);
+  for (const file of pages) {
+    assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /(?:href|src|action)=\{[^}]*GATEWAY/, file);
+  }
 });
 
 test("a line does not break between a number and its unit", () => {

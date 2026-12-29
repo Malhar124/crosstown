@@ -112,6 +112,11 @@ export function Profile({ profile, status, problem }: Props) {
         </p>
         <div className="actions">
           {profile.chats > 0 && (
+            <a className="action" href="/api/export" download>
+              Download your data
+            </a>
+          )}
+          {profile.chats > 0 && (
             <Delete
               key={profile.chats}
               name="Delete all chats"

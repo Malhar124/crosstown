@@ -1,11 +1,13 @@
 """Attacks that must not work. The numbers are the findings of the audit: see SECURITY.md."""
 
+import json
 import logging
+import stat
 import time
 
 import pytest
 from crosstown import config as settings
-from crosstown.app import create_app
+from crosstown.app import create_app, get_visitor
 from crosstown.config import Config
 from crosstown.models import FakeModel
 from crosstown.router import route
@@ -188,6 +190,18 @@ def test_a_change_from_a_different_site_is_refused(site, public, origin, method,
     assert client.request(method, path, json=body).status_code == 403
 
 
+# --- S10: no other program keeps a reply -----------------------------------------------------------------
+
+
+def test_each_reply_is_private(site):
+    client = site()()
+    replies = [send(client), client.get("/chats"), client.get("/chats?limit=0"), client.get("/nothing")]
+    assert [r.status_code for r in replies] == [200, 200, 422, 404]
+    for reply in replies:
+        assert "no-store" in reply.headers["cache-control"]
+        assert reply.headers["x-content-type-options"] == "nosniff"
+
+
 # --- S11: unknown fields -----------------------------------------------------------------------------------
 
 
@@ -221,6 +235,94 @@ def test_refusals_are_logged_without_personal_data(site, caplog):
     ]
     for private in ("chat-of-ann", "my text", "fake line", "evil.example", "203.0.113.1", "testclient"):
         assert private not in caplog.text
+
+
+# --- S14: only you can read the file with the chats, and you can take your data with you -----------------
+
+
+def test_only_the_owner_can_read_the_database(site, tmp_path):
+    (tmp_path / "test.db").touch(mode=0o644)  # from before this rule
+    send(site()())
+    for file in tmp_path.glob("test.db*"):
+        assert stat.S_IMODE(file.stat().st_mode) == 0o600, file.name
+
+
+def test_the_export_has_all_data_of_one_visitor(site):
+    browser = site()
+    ann, ben = browser(), browser()
+    send(ann, chat="a", text="the question of ann")
+    send(ben, chat="b", text="the question of ben")
+    reply = ann.get("/export")
+    assert reply.headers["content-disposition"] == 'attachment; filename="crosstown.json"'
+    saved = reply.json()
+    assert saved["email"] is None
+    assert [(chat["id"], chat["messages"]) for chat in saved["chats"]] == [("a", ann.get("/chats/a").json())]
+    assert [row["query"] for row in saved["requests"]] == ["the question of ann"]
+    assert "ben" not in reply.text
+    assert browser().get("/export").json() == {"email": None, "chats": [], "requests": []}
+
+
+# --- Rules for each route, also for a new one --------------------------------------------------------
+
+# These routes need no visitor. Before you add one, read "Security rules" in CLAUDE.md.
+# "POST /logout" ends only the login of its own cookie.
+OPEN = {"GET /evals", "GET /login", "GET /login/callback", "POST /logout"}
+LOGIN = {"google_client_id": "id", "google_client_secret": "test"}
+
+
+def routes(client):
+    return [(method, route) for route in client.app.routes for method in sorted(route.methods - {"HEAD"})]
+
+
+def test_each_route_uses_the_visitor_or_is_on_the_open_list(site):
+    without = set()
+    for method, found in routes(site(**LOGIN)()):
+        dependant = getattr(found, "dependant", None)
+        if not dependant or get_visitor not in [part.call for part in dependant.dependencies]:
+            without.add(f"{method} {found.path}")
+    assert without == OPEN
+
+
+def test_a_wrong_visitor_gets_the_same_reply_as_for_no_chat(site):
+    browser = site()
+    ann, ben = browser(), browser()
+    send(ann, chat="ann", text="the secret of ann")
+    send(ben, chat="ben")
+    before = ann.get("/chats/ann").json()
+    paths = [(method, found.path) for method, found in routes(ben) if "{chat_id}" in found.path]
+    assert len(paths) >= 4
+    for method, path in paths:
+        real, missing = (ben.request(method, path.replace("{chat_id}", name)) for name in ("ann", "nothing"))
+        assert (real.status_code, real.content) == (missing.status_code, missing.content), path
+    assert ann.get("/chats/ann").json() == before
+
+
+def test_a_person_without_a_login_has_no_data_and_no_account(site):
+    browser = site(**LOGIN)
+    send(browser(), chat="ann", text="the secret of ann")
+    for method, found in routes(browser()):
+        if method == "GET" and "stream" not in found.path:
+            assert "secret of ann" not in browser().get(found.path.replace("{chat_id}", "ann")).text
+    assert browser().delete("/account").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("content", "kind"),
+    [
+        ("{", "application/json"),
+        ("null", "application/json"),
+        ("[]", "application/json"),
+        ('{"id": "c1"}', "application/json"),
+        ('{"id": "../c1", "message": null}', "application/json"),
+        (json.dumps(question()), "text/plain"),  # a form of a different site can send this type
+        (json.dumps({**question(), "mode": "all"}), "application/json"),
+        (json.dumps(question(message="x" * 1000)), "application/json"),
+    ],
+)
+def test_wrong_input_is_refused(site, content, kind):
+    client = site()()
+    assert client.post("/chat", content=content, headers={"content-type": kind}).status_code == 422
+    assert client.get("/chats").json()["chats"] == []
 
 
 def test_a_limit_that_is_not_a_number_stops_the_start(monkeypatch):
