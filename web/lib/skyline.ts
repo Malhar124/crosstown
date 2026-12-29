@@ -19,9 +19,12 @@ export const isDistrict = (name: unknown): name is District => typeof name === "
 
 /** One model call that wrote text. */
 export type Tower = { target: Target; seconds: number; tokens: number };
-/** One request. A lost answer keeps its unfinished tower, and the next model starts a new one next to it. */
+/** One question with its newest answer. A lost answer keeps its unfinished tower, and the next model starts a new
+ * one next to it. */
 export type Building = {
+  /** The ID of the question, so a new answer uses the same place. */
   id: string;
+  request: string;
   chat: string;
   query: string;
   district: District;
@@ -38,7 +41,8 @@ export const towerWidth = (tokens: number) => 40 + 22 * Math.min(1, tokens / 450
 export function toBuilding(row: RequestRow): Building {
   const calls = row.attempts.filter((attempt) => attempt.first_token_ms !== null);
   return {
-    id: row.id,
+    id: row.question_id ?? row.id,
+    request: row.id,
     chat: row.chat_id,
     query: row.query,
     district: isDistrict(row.district) ? row.district : "town",
@@ -58,7 +62,7 @@ export function toBuilding(row: RequestRow): Building {
 export function liveBuilding(
   message: { id: string },
   chat: string,
-  query: string,
+  question: { id: string; text: string },
   sections: Section[],
   usage?: UsageData,
 ): Building | undefined {
@@ -67,9 +71,10 @@ export function liveBuilding(
   const last = routed.at(-1);
   if (!route || !last) return undefined;
   return {
-    id: message.id.replace(/^msg_/, ""), // the ID of the request, so the building stays when its row comes
+    id: question.id,
+    request: message.id.replace(/^msg_/, ""),
     chat,
-    query,
+    query: question.text,
     district: isDistrict(route.place?.district) ? route.place.district : "town",
     kind: route.place?.building ?? "house",
     complete: usage?.outcome === "ok",
@@ -118,18 +123,26 @@ export class City {
   private asking = false;
   private started = false;
 
-  /** `rows` has the newest request first, as the gateway sends it. A deleted chat has no text and no building. */
+  /** `rows` has the newest request first, as the gateway sends it. An answer that is not in its chat has no building. */
   update(rows: RequestRow[], live: Building | undefined, asking: boolean) {
     if (asking && live) this.live = live.id;
-    const buildings = rows.filter((row) => row.query).map(toBuilding).reverse();
-    const known = new Set(buildings.map((building) => building.id));
-    if (live && live.id === this.live && !known.has(live.id)) buildings.push(live);
+    const known = new Set(rows.map((row) => row.id));
+    const current = rows.filter((row) => row.question_id).reverse();
+    const buildings = current.sort((a, b) => (a.asked_at ?? 0) - (b.asked_at ?? 0)).map(toBuilding);
+    if (live && live.id === this.live && !known.has(live.request)) {
+      const place = buildings.findIndex((building) => building.id === live.id);
+      buildings.splice(place < 0 ? buildings.length : place, 1, live);
+    }
 
     const views = new Map<string, View>();
     for (const building of buildings) {
       const isLive = building.id === this.live;
       const old = this.views.get(building.id);
-      const running = isLive && asking && !known.has(building.id);
+      const running = isLive && asking && !known.has(building.request);
+      if (old && old.building.request !== building.request) {
+        old.clock = []; // a new answer to the same question: build it again from the ground
+        old.open &&= !running;
+      }
       const view: View = old ?? {
         building,
         grow: this.started ? 0 : 1,
@@ -163,10 +176,9 @@ export class City {
       view.grow = Math.min(1, view.grow + seconds * 1.8);
       const last = view.building.towers.length - 1;
       if (view.running) view.clock[last] = (view.clock[last] ?? 0) + seconds;
-      if (!view.open) continue;
       view.shown = view.building.towers.map((_, i) => {
         const old = view.shown[i] ?? { seconds: 0, tokens: 0 };
-        const goal = this.goal(view, i);
+        const goal = view.open ? this.goal(view, i) : { seconds: 0, tokens: 0 };
         return { seconds: near(old.seconds, goal.seconds, seconds, 6), tokens: near(old.tokens, goal.tokens, seconds, 8) };
       });
     }

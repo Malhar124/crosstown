@@ -38,6 +38,8 @@ const row = (id: string, change: Partial<RequestRow> = {}): RequestRow => ({
   attempts: [call("medium", "ok", 0, 3000, 90)],
   district: "tech",
   building: "server",
+  question_id: id,
+  asked_at: 0,
   ...change,
 });
 const call = (target: Target, outcome: Attempt["outcome"], start_ms: number, end_ms: number, output_tokens: number) => ({
@@ -78,7 +80,7 @@ test("a model that wrote no text has no tower, and a request without text has on
 
 test("an unknown district is the town, and a deleted chat has no building", () => {
   const city = new City();
-  city.update([row("a", { district: null, building: null }), row("b", { query: "", district: null })], undefined, false);
+  city.update([row("a", { district: null, building: null }), row("b", { query: "", district: null, question_id: null })], undefined, false);
   assert.deepEqual([...city.views.keys()], ["a"]);
   assert.deepEqual(toBuilding(row("a", { district: "volcano" })).district, "town");
 });
@@ -118,9 +120,10 @@ test("the train brings the question, the tower grows, and the ledger row takes i
   assert.equal(city.train?.phase, "decide");
   assert.equal(city.train?.target, undefined);
 
-  const live = (text: string, usage?: UsageData) => liveBuilding({ id: "msg_new" }, "c", "bread?", [part("local", text)], usage);
+  const live = (text: string, usage?: UsageData) => liveBuilding({ id: "msg_new" }, "c", { id: "new", text: "bread?" }, [part("local", text)], usage);
   city.update([row("old")], live(""), true);
-  assert.equal(city.views.get("new")?.open, false);
+  city.step(1 / 30, WIDTH, "c");
+  assert.deepEqual([city.views.get("new")!.open, city.views.get("new")!.shown[0]!.seconds], [false, 0]);
   run(city, 2);
   const view = city.views.get("new")!;
   assert.deepEqual([view.open, view.building.district, city.train?.target], [true, "food", "local"]);
@@ -141,7 +144,7 @@ test("the train brings the question, the tower grows, and the ledger row takes i
 
 test("an old answer from outside the ledger list is not a new building", () => {
   const city = new City();
-  city.update([row("old")], liveBuilding({ id: "msg_x" }, "c", "q", [part("local", "a")], ok), false);
+  city.update([row("old")], liveBuilding({ id: "msg_x" }, "c", { id: "x", text: "q" }, [part("local", "a")], ok), false);
   assert.deepEqual([...city.views.keys()], ["old"]);
 });
 
@@ -156,7 +159,7 @@ test("a question without an answer lets the train leave", () => {
 
 test("a second question opens the building of the first one", () => {
   const city = new City();
-  const live = (id: string) => liveBuilding({ id: `msg_${id}` }, "c", "q", [part("local", "a")]);
+  const live = (id: string) => liveBuilding({ id: `msg_${id}` }, "c", { id, text: "q" }, [part("local", "a")]);
   city.update([], undefined, true);
   city.update([], live("one"), true);
   city.update([row("one")], undefined, false);
@@ -165,10 +168,52 @@ test("a second question opens the building of the first one", () => {
   assert.deepEqual([...city.views.values()].map((view) => view.open), [true, false]);
 });
 
+test("a new answer builds its building again on the same place", () => {
+  const city = new City();
+  const first = row("r1", { question_id: "one", asked_at: 1, district: "food" });
+  const other = row("r2", { question_id: "two", asked_at: 2, district: "food", chat_id: "d" });
+  city.update([other, first], undefined, false);
+  city.settle(WIDTH, "c");
+  const view = city.views.get("one")!;
+  assert.ok(Math.abs(view.shown[0]!.seconds - 3) < 0.1);
+
+  const live = (text: string, usage?: UsageData, request = "r3") =>
+    liveBuilding({ id: `msg_${request}` }, "c", { id: "one", text: "q" }, [part("large", text)], usage);
+  city.update([other, first], undefined, true); // sent, but no answer yet
+  assert.equal(city.views.get("one"), view);
+  city.update([other, first], live("x"), true); // the list still has the old request
+  assert.deepEqual([...city.views.keys()], ["one", "two"]);
+  assert.deepEqual([view.running, view.open, view.building.towers[0]!.target], [true, false, "large"]);
+  const right = () => city.views.get("two")!.x;
+  const before = right();
+  city.step(1 / 30, WIDTH, "c");
+  assert.ok(before - right() < 5, "the building next to it does not jump");
+  run(city, 2);
+  assert.equal(view.open, true, "the train brings the question again");
+  city.update([other, first], live("xx"), true);
+  run(city, 1);
+  assert.equal(view.open, true);
+  assert.ok(Math.abs(view.shown[0]!.seconds - 3) < 0.3, "the time continues with the next words");
+
+  city.update([other, first], live("x", ok), false); // complete, but the list is still old
+  assert.deepEqual([...city.views.values()].map((each) => each.building.request), ["r3", "r2"]);
+  const saved = row("r3", { question_id: "one", asked_at: 1, district: "food", attempts: [call("large", "ok", 0, 5000, 200)] });
+  city.update([saved, other, { ...first, question_id: null, asked_at: null }], live("x", ok), false);
+  run(city, 8);
+  assert.deepEqual([...city.views.keys()], ["one", "two"], "the newest answer does not move the building");
+  assert.equal(city.views.get("one"), view);
+  assert.ok(Math.abs(view.shown[0]!.seconds - 3) < 0.1 && Math.abs(view.shown[0]!.tokens - 200) < 0.1);
+
+  city.update([saved, other], undefined, true);
+  city.update([saved, other], live("x", undefined, "r4"), true);
+  run(city, 2);
+  assert.ok(view.open && view.shown[0]!.seconds < 2.1, "the time of the next answer starts at 0");
+});
+
 test("without motion the picture is complete immediately", () => {
   const city = new City();
   city.update([], undefined, true);
-  city.update([], liveBuilding({ id: "msg_new" }, "c", "q", [part("local", "x".repeat(40))], ok), true);
+  city.update([], liveBuilding({ id: "msg_new" }, "c", { id: "new", text: "q" }, [part("local", "x".repeat(40))], ok), true);
   city.settle(WIDTH, "c");
   const view = city.views.get("new")!;
   assert.deepEqual([view.open, view.grow, view.shown[0]!.tokens, city.train], [true, 1, 10, undefined]);

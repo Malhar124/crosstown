@@ -84,6 +84,7 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 
 **City**
 - Only real data moves or lights: no train without a question, and no building without a request.
+- One question is one building. A new answer to it builds it again on the same place.
 - The subject sets the shape only. Height is time, light is tokens, and color is the model.
 - A new building needs its words in `gateway/crosstown/district.py`, a name in `lib/skyline.ts`, and a shape in `lib/draw.ts`.
 - The animation follows the answer. It never delays it.

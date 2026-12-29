@@ -96,7 +96,10 @@ export default async function RequestsPage() {
                       <td className="bar">
                         <Timeline attempts={row.attempts} longestMs={longest} />
                       </td>
-                      <td className={`model ${color}`}>{label}</td>
+                      <td className={`model ${color}`}>
+                        {label}
+                        {row.query && !row.question_id && <span className="muted">, replaced</span>}
+                      </td>
                       <td className="num">{seconds(row.total_ms)}</td>
                       <td className="num">{dollars(row.cost_usd)}</td>
                     </tr>

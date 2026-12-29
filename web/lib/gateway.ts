@@ -58,6 +58,9 @@ export type RequestRow = {
   /** null for a deleted chat, or until the local model finds the district. */
   district: string | null;
   building: string | null;
+  /** null if the answer is not in its chat now: a newer answer replaced it, or the chat is deleted. */
+  question_id: string | null;
+  asked_at: number | null;
 };
 export type Month = {
   total: number;

@@ -167,7 +167,10 @@ export function Chat({ id, saved, requests: savedRequests, status: savedStatus, 
   const usage = answer?.usage;
   const lastQuestion = messages.findLast((message) => message.role === "user");
   const live =
-    last && answer && liveBuilding(last, id, lastQuestion ? textOf(lastQuestion) : "", answer.sections, usage);
+    last &&
+    answer &&
+    lastQuestion &&
+    liveBuilding(last, id, { id: lastQuestion.id, text: textOf(lastQuestion) }, answer.sections, usage);
   const failed = loaded && !busy && (error || usage?.outcome === "failed" || last?.role === "user");
 
   /** With a message ID, the text replaces that question and its answer. */

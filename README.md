@@ -128,7 +128,9 @@ The local model costs $0. This does not include electricity. The large model use
 free. Each request keeps its price version. A stopped answer has no token count from the provider, so its count is an
 estimate.
 
-**City** (`web/lib/skyline.ts`, `web/lib/draw.ts`). Each building is one of the newest 60 requests.
+**City** (`web/lib/skyline.ts`, `web/lib/draw.ts`). Each building is one question with its newest answer, from the
+newest 60 requests. "Answer again" and "Edit" build the same building again, on the same place. The Requests page keeps
+the earlier answers as "replaced", because they have a cost.
 
 | In the picture | Meaning |
 | --- | --- |
