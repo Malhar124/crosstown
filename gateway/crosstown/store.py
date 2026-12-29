@@ -3,6 +3,8 @@
 import json
 import sqlite3
 import time
+import uuid
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -36,6 +38,12 @@ CREATE TABLE IF NOT EXISTS places (
   district TEXT, building TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS owners (chat_id TEXT PRIMARY KEY, visitor TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS accounts (
+  id TEXT PRIMARY KEY, google_id TEXT NOT NULL UNIQUE, email TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS logins (
+  token_hash TEXT PRIMARY KEY, account TEXT NOT NULL, expires_at REAL NOT NULL
+);
 CREATE INDEX IF NOT EXISTS owners_visitor ON owners (visitor);
 CREATE INDEX IF NOT EXISTS places_chat ON places (chat_id);
 CREATE INDEX IF NOT EXISTS requests_created ON requests (created_at);
@@ -135,15 +143,75 @@ class Store:
         ).fetchone()
         return tuple(row)
 
-    def delete_old(self, days: int) -> None:
-        """Delete the chats of visitors that have no new message for some days."""
+    def account(self, token_hash: str) -> str | None:
+        """The account of a login. It is the visitor of all its chats."""
+        row = self.db.execute(
+            "SELECT account FROM logins WHERE token_hash = ? AND expires_at > ?", (token_hash, time.time())
+        ).fetchone()
+        return row["account"] if row else None
+
+    def email(self, visitor: str) -> str | None:
+        """None for a visitor without a login."""
+        row = self.db.execute("SELECT email FROM accounts WHERE id = ?", (visitor,)).fetchone()
+        return row["email"] if row else None
+
+    def log_in(self, before: str, after: str, google_id: str, email: str, days: int) -> str:
+        """`before` and `after` are the hashes of the old and the new cookie. The chats from before the login
+        move to the account. The chats of a different account do not: their visitor is not a cookie."""
+        with self.db:
+            rows = self.db.execute(
+                """INSERT INTO accounts VALUES (?, ?, ?)
+                ON CONFLICT (google_id) DO UPDATE SET email = excluded.email RETURNING id""",
+                (f"account-{uuid.uuid4().hex}", google_id, email),
+            )
+            account = rows.fetchall()[0]["id"]
+            self.db.execute("UPDATE owners SET visitor = ? WHERE visitor = ?", (account, before))
+            self.db.execute("DELETE FROM logins WHERE token_hash = ?", (before,))
+            self.db.execute(
+                "INSERT INTO logins VALUES (?, ?, ?)", (after, account, time.time() + days * 86400)
+            )
+        return account
+
+    def extend_login(self, token_hash: str, days: int) -> None:
+        with self.db:
+            self.db.execute(
+                "UPDATE logins SET expires_at = ? WHERE token_hash = ?",
+                (time.time() + days * 86400, token_hash),
+            )
+
+    def log_out(self, token_hash: str) -> None:
+        with self.db:
+            self.db.execute("DELETE FROM logins WHERE token_hash = ?", (token_hash,))
+
+    def delete_account(self, account: str) -> None:
+        """The ledger keeps the time and the cost, but nothing shows whose they are."""
+        with self.db:
+            self.db.execute("DELETE FROM logins WHERE account = ?", (account,))
+            self.db.execute("DELETE FROM accounts WHERE id = ?", (account,))
+        self.delete_chats(self.chat_ids(account))
+
+    def delete_old(self, guest_days: int, keep_days: int) -> None:
+        """Delete the chats without a new message for some days, and then the accounts that nobody uses."""
         rows = self.db.execute(
             """SELECT chat_id FROM messages JOIN owners USING (chat_id) WHERE visitor != ?
-            GROUP BY chat_id HAVING max(created_at) < unixepoch() - ? * 86400""",
-            (LOCAL, days),
+            GROUP BY chat_id HAVING max(created_at)
+              < unixepoch() - 86400 * iif(visitor IN (SELECT id FROM accounts), ?, ?)""",
+            (LOCAL, keep_days, guest_days),
         )
-        for row in rows.fetchall():
-            self.delete_chat(row["chat_id"])
+        self.delete_chats([row["chat_id"] for row in rows])
+        with self.db:
+            self.db.execute("DELETE FROM logins WHERE expires_at <= ?", (time.time(),))
+            self.db.execute(
+                """DELETE FROM accounts WHERE id NOT IN (SELECT account FROM logins)
+                AND id NOT IN (SELECT visitor FROM owners JOIN messages USING (chat_id))"""
+            )
+        self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    def chat_ids(self, visitor: str) -> list[str]:
+        rows = self.db.execute(
+            "SELECT DISTINCT chat_id FROM messages JOIN owners USING (chat_id) WHERE visitor = ?", (visitor,)
+        )
+        return [row["chat_id"] for row in rows]
 
     def latest_chat(self, visitor: str) -> str | None:
         row = self.db.execute(
@@ -173,12 +241,13 @@ class Store:
         )
         return [dict(r) for r in rows]
 
-    def delete_chat(self, chat_id: str) -> None:
+    def delete_chats(self, chat_ids: Iterable[str]) -> None:
         """Remove all text. The ledger keeps the time and the cost, so that the totals stay correct."""
+        ids = [(chat_id,) for chat_id in chat_ids]
         with self.db:
-            self.db.execute("DELETE FROM messages WHERE chat_id = ?", (chat_id,))
-            self.db.execute("DELETE FROM places WHERE chat_id = ?", (chat_id,))  # it shows the subject
-            self.db.execute("UPDATE requests SET query = '' WHERE chat_id = ?", (chat_id,))
+            self.db.executemany("DELETE FROM messages WHERE chat_id = ?", ids)
+            self.db.executemany("DELETE FROM places WHERE chat_id = ?", ids)  # it shows the subject
+            self.db.executemany("UPDATE requests SET query = '' WHERE chat_id = ?", ids)
         self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def messages(self, chat_id: str) -> list[dict[str, Any]]:

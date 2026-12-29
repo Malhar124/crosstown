@@ -151,7 +151,8 @@ def test_development_functions_are_not_public(site):
         site(dev=True)
     client = site()()
     assert [client.get(path).status_code for path in ("/docs", "/openapi.json", "/redoc")] == [404] * 3
-    assert client.get("/status").json()["public"] == {"max_question": 8000, "keep_days": 30}
+    public = client.get("/status").json()["public"]
+    assert (public["max_question"], public["keep_days"], public["login"]) == (8000, 30, False)
 
 
 @pytest.mark.parametrize(

@@ -89,13 +89,23 @@ A model that is not set up is not in the list. The local model is not in it if t
 The time limit applies to the first token and to each token after it. A lost network gives no error, so an answer
 would wait forever without the second use.
 
-**Public mode** (`CROSSTOWN_PUBLIC=true`). For a site with many visitors, without a login.
+**Public mode** (`CROSSTOWN_PUBLIC=true`). For a site with many visitors. A login is never necessary.
 
 - A random cookie separates the visitors. The database has only its hash. Without the cookie, the chats are lost.
 - One visitor can ask 6 questions a minute and 40 a day. All visitors together can ask 400 a day.
 - A question has a maximum of 8,000 characters. A long chat must start again.
 - A chat is deleted 30 days after its last question.
 - The page tells visitors that the providers can use their questions.
+
+**Login with Google** (`gateway/crosstown/login.py`). Optional, for public mode. It stays hidden until
+`CROSSTOWN_GOOGLE_CLIENT_ID` and `CROSSTOWN_GOOGLE_CLIENT_SECRET` are set. See `.env.example`.
+
+- With a login, a person has the same chats on each device, for 30 days after the last question. Without it, a chat is
+  deleted after one day. The chats of the browser move to the account at the login.
+- The app asks Google only for the account number and the email. The account number is the key, because an email can
+  change. The database has only the hash of the cookie, and a log out ends the login on the server.
+- "Delete account" removes the email, the account number, and the text of all chats. The time and the cost stay in the
+  totals, without a person.
 
 The browser uses only the address of the web app, which forwards `/api` to the gateway. The gateway refuses other sites.
 

@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -29,7 +29,12 @@ class Config:
     total_day: int = 400
     max_question: int = 8000  # characters
     max_prompt_tokens: int = 6000  # a longer chat uses the free limits too quickly
-    keep_days: int = 30
+    keep_days: int = 30  # after the last question
+    # Login with Google, for public mode. It stays hidden until both values are set. Without a login on the
+    # site, `guest_days` has no effect: nobody could save a chat.
+    google_client_id: str = ""
+    google_client_secret: str = field(default="", repr=False)
+    guest_days: int = 1  # for chats without a login
     local_context: int = 4096
     local_output: int = 1024
     cloud_output: int = 4096

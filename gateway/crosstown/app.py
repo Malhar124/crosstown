@@ -18,7 +18,7 @@ from typing import Annotated, Any, Literal
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from opentelemetry import trace
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -27,6 +27,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from . import config as settings
 from .breaker import Breaker
 from .district import Place, ask_model, place_in_chat
+from .login import MAX_AGE, Google, LoginError
 from .models import FakeModel, LiteLLMModel, Messages, Model, Switchable, has_key
 from .recovery import Attempt, Backend, run
 from .router import SIZES, Mode, Route, Target, estimate_tokens, route
@@ -38,6 +39,8 @@ RESULTS = settings.ROOT / "evals" / "results.json"
 ID = r"^[A-Za-z0-9_-]{1,64}$"
 ChatId = Annotated[str, PathParam(pattern=ID)]
 COOKIE = "crosstown"
+# From the start of a login to the reply of Google. "__Host-" refuses a cookie from a different subdomain.
+LOGIN_COOKIE = "__Host-crosstown-login"
 MAX_BODY = 4_000_000  # bytes
 
 
@@ -71,11 +74,16 @@ def visitor_of(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def get_visitor(request: Request) -> str:
-    """In public mode, the cookie is the only key to the chats."""
+def get_token(request: Request) -> str:
+    return visitor_of(request.cookies.get(COOKIE, ""))
+
+
+async def get_visitor(request: Request) -> str:
+    """In public mode, the cookie is the only key to the chats. A login makes it a key to an account."""
     if not request.app.state.public:
         return LOCAL
-    return visitor_of(request.cookies.get(COOKIE, ""))
+    token = get_token(request)
+    return request.app.state.store.account(token) or token
 
 
 Visitor = Annotated[str, Depends(get_visitor)]
@@ -208,6 +216,7 @@ def create_app(
     config: settings.Config | None = None,
     models: Mapping[Target, Model] | None = None,
     results: Path = RESULTS,
+    google: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     config = config or settings.load()
     if config.public and config.dev:
@@ -251,7 +260,7 @@ def create_app(
 
     async def delete_old_chats() -> None:
         while True:
-            store.delete_old(config.keep_days)
+            store.delete_old(guest_days, config.keep_days)
             await asyncio.sleep(3600)
 
     @asynccontextmanager
@@ -273,6 +282,10 @@ def create_app(
     origin = config.web_origin.rstrip("/")
     origins = [origin, origin.replace("localhost", "127.0.0.1")]
     hosts = [address.split("://")[-1] for address in origins]
+    login = None
+    if config.public and config.google_client_id and config.google_client_secret:
+        login = Google(config.google_client_id, config.google_client_secret, origin, google)
+    guest_days = config.guest_days if login else config.keep_days
 
     def only_our_site(request: Request) -> None:
         """The web app forwards the requests of the browser, so a different site must not use it."""
@@ -288,6 +301,7 @@ def create_app(
         openapi_url=None if config.public else "/openapi.json",
     )
     app.state.public = config.public
+    app.state.store = store
     app.add_middleware(BodyLimit)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
@@ -452,6 +466,12 @@ def create_app(
     def prompt_size(messages: Messages) -> int:
         return sum(estimate_tokens(m["content"]) for m in messages)
 
+    def questions(visitor: str) -> tuple[int, int, int]:
+        """In the last minute and day, and of all visitors in the day. The ledger has no running answers."""
+        minute, day, total = store.usage(visitor)
+        own = sum(live.visitor == visitor for live in running.values())
+        return minute + own, day + own, total + len(running)
+
     def check_limits(visitor: str, body: ChatRequest) -> None:
         """The free limits of the providers are for all visitors together."""
         if len(body.message.text) > config.max_question:
@@ -462,18 +482,25 @@ def create_app(
         size = prompt_size(history(list(before))) + estimate_tokens(body.message.text)
         if size > config.max_prompt_tokens:
             raise HTTPException(413, "This chat is too long. Start a new chat.")
-        minute, day, total = store.usage(visitor)
-        own = sum(live.visitor == visitor for live in running.values())  # the ledger does not have them yet
-        if minute + own >= config.visitor_minute:
+        minute, day, total = questions(visitor)
+        if minute >= config.visitor_minute:
             raise HTTPException(429, "You asked many questions. Wait one minute, then try again.")
-        if day + own >= config.visitor_day:
+        if day >= config.visitor_day:
             raise HTTPException(
                 429, "You reached the limit for one day. Wait until tomorrow, then try again."
             )
-        if total + len(running) >= config.total_day:
+        if total >= config.total_day:
             raise HTTPException(
                 429, "All visitors together reached the limit for one day. Wait until tomorrow."
             )
+
+    def keep_cookie(response: Response, token: str) -> None:
+        age = config.keep_days * 86400
+        response.set_cookie(COOKIE, token, max_age=age, httponly=True, secure=True, samesite="lax")
+
+    async def stop_answers(visitor: str) -> None:
+        while live := next((live for live in running.values() if live.visitor == visitor), None):
+            await live.stop()
 
     @app.post("/chat")
     async def chat(body: ChatRequest, request: Request, visitor: Visitor) -> StreamingResponse:
@@ -518,8 +545,8 @@ def create_app(
         live.task.add_done_callback(done)
         response = event_stream(live)
         if config.public and token:
-            age = config.keep_days * 86400
-            response.set_cookie(COOKIE, token, max_age=age, httponly=True, secure=True, samesite="lax")
+            keep_cookie(response, token)
+            store.extend_login(visitor_of(token), config.keep_days)
         return response
 
     @app.get("/chat/{chat_id}/stream")
@@ -549,7 +576,12 @@ def create_app(
             return
         if live := running.get(chat_id):
             await live.stop()
-        store.delete_chat(chat_id)
+        store.delete_chats([chat_id])
+
+    @app.delete("/chats", status_code=204)
+    async def delete_all_chats(visitor: Visitor) -> None:
+        await stop_answers(visitor)
+        store.delete_chats(store.chat_ids(visitor))
 
     @app.get("/chats/latest")
     async def latest_chat(visitor: Visitor) -> dict[str, str | None]:
@@ -580,10 +612,16 @@ def create_app(
         return json.loads(results.read_text()) if results.exists() else None
 
     @app.get("/status")
-    async def status() -> dict[str, Any]:
+    async def status(visitor: Visitor) -> dict[str, Any]:
         return {
             "dev": config.dev,
-            "public": {"max_question": config.max_question, "keep_days": config.keep_days}
+            "public": {
+                "max_question": config.max_question,
+                "keep_days": config.keep_days,
+                "guest_days": guest_days,
+                "login": login is not None,
+                "signed_in": store.email(visitor) is not None,
+            }
             if config.public
             else None,
             "traces": telemetry.exporting,
@@ -592,6 +630,63 @@ def create_app(
             "available": {target: b.breaker.blocked() is None for target, b in backends.items()},
             "retry_s": {target: round(b.breaker.wait(), 1) for target, b in backends.items()},
         }
+
+    @app.get("/profile")
+    async def get_profile(visitor: Visitor) -> dict[str, Any]:
+        return {
+            "email": store.email(visitor),
+            "questions": questions(visitor)[1],
+            "limit": config.visitor_day if config.public else None,
+            "chats": len(store.chat_ids(visitor)),
+        }
+
+    @app.post("/logout", status_code=204)
+    async def log_out(request: Request, response: Response) -> None:
+        store.log_out(get_token(request))
+        response.delete_cookie(COOKIE, httponly=True, secure=True, samesite="lax")
+
+    @app.delete("/account", status_code=204)
+    async def delete_account(visitor: Visitor, response: Response) -> None:
+        if store.email(visitor) is None:
+            raise HTTPException(404, "There is no login.")
+        await stop_answers(visitor)
+        store.delete_account(visitor)
+        response.delete_cookie(COOKIE, httponly=True, secure=True, samesite="lax")
+
+    if login:
+
+        @app.get("/login")
+        async def start_login() -> RedirectResponse:
+            address, cookie = login.start()
+            response = RedirectResponse(address, 303)
+            response.set_cookie(
+                LOGIN_COOKIE, cookie, max_age=MAX_AGE, httponly=True, secure=True, samesite="lax"
+            )
+            return response
+
+        @app.get("/login/callback")
+        async def finish_login(
+            request: Request, state: str = "", code: str = "", error: str = ""
+        ) -> RedirectResponse:
+            """Google sends the browser here. The chats from before the login move to the account."""
+            response = RedirectResponse(f"{origin}/profile", 303)
+            response.delete_cookie(LOGIN_COOKIE, httponly=True, secure=True, samesite="lax")
+            if error == "access_denied":  # the person stopped at Google
+                return response
+            try:
+                person = await login.finish(request.cookies.get(LOGIN_COOKIE, ""), state, code)
+            except LoginError as problem:
+                log.warning("A login failed: %s", problem)
+                response.headers["location"] = f"{origin}/profile?sign-in=failed"
+                return response
+            token = secrets.token_urlsafe(32)
+            before = get_token(request)
+            account = store.log_in(before, visitor_of(token), person.sub, person.email, config.keep_days)
+            for live in running.values():
+                if live.visitor == before:
+                    live.visitor = account
+            keep_cookie(response, token)
+            return response
 
     if config.dev:
 
@@ -610,10 +705,17 @@ def main() -> None:
     import uvicorn
 
     logging.basicConfig(level=logging.INFO)
-    # Local use only: this API has no login.
+    config = settings.load()
+    # Only the web app on the same computer can reach this API.
     # A stop waits 5 s for the answers that run. Then it ends them and saves their text.
-    port = int(os.environ.get("PORT", "8000"))
-    uvicorn.run(create_app(), host="127.0.0.1", port=port, timeout_graceful_shutdown=5)
+    # The addresses have the text of a search and the code of a login, so a public site does not log them.
+    uvicorn.run(
+        create_app(config),
+        host="127.0.0.1",
+        port=int(os.environ.get("PORT", "8000")),
+        timeout_graceful_shutdown=5,
+        access_log=not config.public,
+    )
 
 
 if __name__ == "__main__":
