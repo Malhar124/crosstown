@@ -343,9 +343,15 @@ class Store:
                 self._move(row["chat_id"], "town")
 
     def requests(self, visitor: str, limit: int) -> list[dict[str, Any]]:
+        """The newest first. `question_id` is None if the answer is not in its chat now: a newer answer
+        replaced it, or the chat is deleted."""
         rows = self.db.execute(
-            """SELECT r.*, p.district, p.building FROM requests AS r
+            """SELECT r.*, p.district, p.building, q.id AS question_id, q.created_at AS asked_at
+            FROM requests AS r
             JOIN owners AS o ON o.chat_id = r.chat_id LEFT JOIN places AS p ON p.request_id = r.id
+            LEFT JOIN messages AS a ON a.chat_id = r.chat_id AND a.id = r.message_id
+            LEFT JOIN messages AS q ON q.seq = (SELECT max(seq) FROM messages
+              WHERE chat_id = a.chat_id AND role = 'user' AND seq < a.seq)
             WHERE o.visitor = ? ORDER BY r.created_at DESC LIMIT ?""",
             (visitor, limit),
         )

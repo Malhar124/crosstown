@@ -283,7 +283,8 @@ def create_app(
     closing = asyncio.Event()
 
     def place_question(chat_id: str, text: str, first: bool) -> Place:
-        """The first question selects the district of the chat. Later questions select only their building."""
+        """The first question selects the district of the chat. Later questions, and a new answer to the same
+        question, select only their building."""
         place = place_in_chat(text, None if first else store.district(chat_id))
         return place if place.district or can_ask else replace(place, district="town")
 
@@ -584,8 +585,10 @@ def create_app(
             raise HTTPException(404, "This chat does not exist.")
         while live := running.get(body.id):
             await live.stop()
-        if any(m["id"] == body.message.id and m["role"] != "user" for m in store.messages(body.id)):
+        old = next((m for m in store.messages(body.id) if m["id"] == body.message.id), None)
+        if old and old["role"] != "user":
             raise HTTPException(422, "This message is an answer, not a question.")
+        same = bool(old) and old["parts"][0]["text"] == body.message.text
         if config.public:
             # No `await` from here to `running`, so parallel questions all count.
             check_limits(visitor, body, address_of(request))
@@ -603,7 +606,7 @@ def create_app(
             before=selected_before(saved),
             available=ready,
         )
-        place = place_question(body.id, body.message.text, first=len(saved) == 1)
+        place = place_question(body.id, body.message.text, first=len(saved) == 1 and not same)
         live = running[body.id] = Live(answer(body, decision, messages, place), visitor)
 
         def done(_: asyncio.Task[None]) -> None:

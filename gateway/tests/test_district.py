@@ -209,6 +209,37 @@ def test_an_edited_first_question_moves_the_chat(city):
     assert places(client) == [("c1", "food", "bakery"), ("c1", "food", "hotel")]
 
 
+def test_a_new_answer_belongs_to_the_same_question(city):
+    client = city()
+    ask(client, "Plan a weekend in Goa")
+    ask(client, "Make it shorter", "m2")
+    ask(client, "Explain a Python function", chat="c2")  # with the same message ID as in the first chat
+    first = client.get("/requests").json()["requests"][1]
+    ask(client, "Make it shorter", "m2")  # "Answer again"
+    ledger = client.get("/requests").json()
+    rows = ledger["requests"]
+    assert [(r["chat_id"], r["question_id"]) for r in rows] == [
+        ("c1", "m2"),
+        ("c2", "m1"),
+        ("c1", None),  # its answer is not in the chat now
+        ("c1", "m1"),
+    ]
+    assert rows[0]["asked_at"] == first["asked_at"] < rows[1]["asked_at"]
+    assert rows[2]["asked_at"] is None
+    assert ledger["month"]["total"] == 4  # each answer has a cost
+    assert [(c["id"], c["questions"]) for c in client.get("/chats").json()["chats"]] == [("c1", 2), ("c2", 1)]
+    client.delete("/chats/c1")
+    assert [r["question_id"] for r in client.get("/requests").json()["requests"]] == [None, "m1", None, None]
+
+
+def test_the_same_question_again_stays_in_the_district_from_the_local_model(city, ollama):
+    client = city()
+    ask(client, "Something with noodles")
+    wait_for_places(client, [("c1", "food", "stalls")])
+    assert ask(client, "Something with noodles") == {"district": "food", "building": "stalls", "words": []}
+    assert len(ollama["bodies"]) == 1
+
+
 def test_a_deleted_chat_loses_its_place(city):
     client = city()
     ask(client, "Plan a weekend in Goa")
