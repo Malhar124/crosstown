@@ -18,9 +18,12 @@ from typing import Annotated, Any, Literal
 import httpx
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from opentelemetry import trace
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -45,12 +48,16 @@ LOGIN_COOKIE = "__Host-crosstown-login"
 MAX_BODY = 4_000_000  # bytes
 
 
-class TextPart(BaseModel):
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class TextPart(Strict):
     type: Literal["text"]
     text: str = Field(max_length=100_000)
 
 
-class UserMessage(BaseModel):
+class UserMessage(Strict):
     id: str = Field(pattern=ID)
     role: Literal["user"]
     parts: list[TextPart] = Field(min_length=1, max_length=20)
@@ -60,13 +67,13 @@ class UserMessage(BaseModel):
         return "\n".join(part.text for part in self.parts).strip()
 
 
-class ChatRequest(BaseModel):
+class ChatRequest(Strict):
     id: str = Field(pattern=ID)
     message: UserMessage
     mode: Mode = "auto"
 
 
-class CloudSwitch(BaseModel):
+class CloudSwitch(Strict):
     connected: bool
 
 
@@ -315,6 +322,27 @@ def create_app(
     app.add_middleware(BodyLimit)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
+    @app.exception_handler(StarletteHTTPException)
+    async def refuse(request: Request, error: StarletteHTTPException) -> Response:
+        # The path of the route, because the real path can have the ID of a chat or a false log line.
+        if error.status_code in (403, 404, 413, 429) and (found := request.scope.get("route")):
+            log.warning(
+                "Refused %s %s with %s: %s", request.method, found.path, error.status_code, error.detail
+            )
+        return await http_exception_handler(request, error)
+
+    @app.exception_handler(RequestValidationError)
+    async def refuse_input(_request: Request, _error: RequestValidationError) -> Response:
+        """Does not repeat the input. Text that is not Unicode would break the reply."""
+        return JSONResponse({"detail": "The request is not correct."}, 422)
+
+    @app.exception_handler(Exception)
+    async def fail(_request: Request, _error: Exception) -> Response:
+        """uvicorn closes the connection after an error. Without the header, the web app uses it for the next
+        visitor, who then gets an error too."""
+        text = "The gateway had an error. Try it again."
+        return JSONResponse({"detail": text}, 500, {"connection": "close"})
+
     async def answer(
         chat: ChatRequest, decision: Route, messages: Messages, place: Place
     ) -> AsyncGenerator[str]:
@@ -528,6 +556,8 @@ def create_app(
             raise HTTPException(404, "This chat does not exist.")
         while live := running.get(body.id):
             await live.stop()
+        if any(m["id"] == body.message.id and m["role"] != "user" for m in store.messages(body.id)):
+            raise HTTPException(422, "This message is an answer, not a question.")
         if config.public:
             # No `await` from here to `running`, so parallel questions all count.
             check_limits(visitor, body, address_of(request))
@@ -729,6 +759,8 @@ def main() -> None:
         host="127.0.0.1",
         port=int(os.environ.get("PORT", "8000")),
         timeout_graceful_shutdown=5,
+        # The web app uses a connection again at any time. If the gateway closes it first, that request fails.
+        timeout_keep_alive=86400,
         access_log=not config.public,
     )
 

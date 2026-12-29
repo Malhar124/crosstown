@@ -77,6 +77,43 @@ def test_the_router_is_fast_for_each_text(text):
     assert time.perf_counter() - start < 0.3  # before: 1 to 7 s
 
 
+# --- S4: bad input gives a refusal, and an error does not touch the next visitor ---------------------
+
+
+def test_a_question_cannot_have_the_id_of_an_answer(site):
+    client = site()()
+    send(client)
+    saved = client.get("/chats/c1").json()
+    assert send(client, message=saved[1]["id"]).status_code == 422
+    assert client.get("/chats/c1").json() == saved
+
+
+def test_text_that_is_not_unicode_is_refused(site):
+    client = site()()
+    body = '{"id":"c1","message":{"id":"m1","role":"user","parts":[{"type":"text","text":"\\ud800"}]}}'
+    response = client.post("/chat", content=body, headers={"content-type": "application/json"})
+    assert (response.status_code, client.get("/chats").json()["chats"]) == (422, [])
+
+
+def test_a_refusal_does_not_repeat_the_input(site):
+    response = site()().post("/chat", json=question() | {"mode": "<b>my text</b>"})
+    assert (response.status_code, "my text" in response.text) == (422, False)
+    assert isinstance(response.json()["detail"], str)
+
+
+def test_an_error_shows_no_details_and_closes_its_connection(site, monkeypatch):
+    client = site()()
+
+    def broken(*_):
+        raise RuntimeError("SELECT secret")
+
+    monkeypatch.setattr(client.app.state.store, "latest_chat", broken)
+    response = client.get("/chats/latest")
+    assert (response.status_code, "SELECT" in response.text) == (500, False)
+    # uvicorn closes it. Without the header, the web app uses it again for the next visitor.
+    assert response.headers["connection"] == "close"
+
+
 # --- S5: a wrong setting stops the start, and never opens the chats -----------------------------------
 
 
@@ -118,6 +155,41 @@ def test_an_address_has_a_limit_for_all_requests(site, monkeypatch):
     assert browser("198.51.100.7").get("/chats").status_code == 200
     monkeypatch.setattr(time, "time", lambda: 1_800_000_060.0)
     assert client.get("/chats").status_code == 200
+
+
+# --- S11: unknown fields -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("place", ["request", "message", "part"])
+def test_an_unknown_field_is_refused(site, place):
+    body = question()
+    target = {"request": body, "message": body["message"], "part": body["message"]["parts"][0]}[place]
+    target["visitor"] = "somebody"
+    assert site()().post("/chat", json=body).status_code == 422
+
+
+# --- S12: a refusal is in the log, without personal data ------------------------------------------------
+
+
+def test_refusals_are_logged_without_personal_data(site, caplog):
+    browser = site(visitor_minute=1)
+    ann, ben = browser(), browser()
+    send(ann, chat="chat-of-ann")
+    assert send(ben, chat="chat-of-ann", text="my text").status_code == 404
+    assert send(ann, chat="b").status_code == 429
+    assert ann.get("/chats", headers={"origin": "https://evil.example\\nfake line"}).status_code == 403
+    assert ann.get("/chats/chat-of-ann", headers={"origin": "null"}).status_code == 403
+    assert ann.get("/nothing%0Afake%20line").status_code == 404
+    lines = [record.getMessage() for record in caplog.records if record.name == "crosstown"]
+    refused = [line for line in lines if line.startswith("Refused")]
+    assert [line.split(":")[0] for line in refused] == [
+        "Refused POST /chat with 404",
+        "Refused POST /chat with 429",
+        "Refused GET /chats with 403",
+        "Refused GET /chats/{chat_id} with 403",
+    ]
+    for private in ("chat-of-ann", "my text", "fake line", "evil.example", "203.0.113.1", "testclient"):
+        assert private not in caplog.text
 
 
 def test_a_limit_that_is_not_a_number_stops_the_start(monkeypatch):
