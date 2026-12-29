@@ -11,9 +11,11 @@ The pictures use fake models.
 ## Start
 
 You need macOS, [uv](https://docs.astral.sh/uv/), Node.js 24, and [Ollama](https://ollama.com). Docker is optional.
+To commit, you also need [gitleaks](https://github.com/gitleaks/gitleaks) (`brew install gitleaks`): it stops a commit that
+has a secret.
 
 ```sh
-make setup   # locked dependencies, the local model (2 GB), and a new .env file
+make setup   # locked dependencies, the local model (2 GB), a new .env file, and the scan for secrets
 make dev     # then open http://localhost:3000
 ```
 

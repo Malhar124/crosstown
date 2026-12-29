@@ -11,7 +11,8 @@ help: ## Show the commands
 setup: ## Install the locked dependencies and the local model
 	uv sync --frozen
 	cd web && npm ci --ignore-scripts
-	test -f .env || cp .env.example .env
+	test -f .env || install -m 600 .env.example .env
+	git config core.hooksPath .githooks
 	ollama pull llama3.2:3b
 
 start: telemetry ## Start all services, with telemetry

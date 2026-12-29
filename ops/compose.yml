@@ -3,19 +3,19 @@
 name: crosstown
 services:
   collector:
-    image: otel/opentelemetry-collector-contrib:0.167.0
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
     command: ["--config=/etc/collector.yml"]
     volumes: ["./collector.yml:/etc/collector.yml:ro"]
     ports: ["127.0.0.1:4318:4318"]
     mem_limit: 200m
     depends_on: [tempo]
   tempo:
-    image: grafana/tempo:2.10.11
+    image: grafana/tempo:2.10.11@sha256:e9b87299373f864bcab2ec24e7c65a02569128587f7db375fd2f6d7a0cd2a745
     command: ["-config.file=/etc/tempo.yml"]
     volumes: ["./tempo.yml:/etc/tempo.yml:ro", "tempo:/var/tempo"]
     mem_limit: 400m
   prometheus:
-    image: prom/prometheus:v3.17.0
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -27,7 +27,7 @@ services:
     ports: ["127.0.0.1:9090:9090"]
     mem_limit: 300m
   grafana:
-    image: grafana/grafana:13.4.1
+    image: grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
     environment:
       # Local use only: no login.
       GF_AUTH_ANONYMOUS_ENABLED: "true"

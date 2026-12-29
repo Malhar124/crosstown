@@ -1,0 +1,4 @@
+#!/bin/sh
+# Stops a commit that has a secret. `make setup` turns this on.
+command -v gitleaks > /dev/null || { echo "Install gitleaks first: brew install gitleaks"; exit 1; }
+exec gitleaks git --staged --redact --no-banner
