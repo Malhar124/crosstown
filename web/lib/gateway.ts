@@ -162,6 +162,14 @@ export const chatLife = ({ public: open }: Status) =>
   open ? days(open.signed_in ? open.keep_days : open.guest_days) : undefined;
 export const canSignIn = ({ public: open }: Status) => Boolean(open?.login && !open.signed_in);
 
+/** The gateway puts the result of a login that failed in the address of the Profile page. */
+export function signInProblem(result: string | string[] | undefined): string | undefined {
+  if (result === "failed") return "The sign-in did not work. Try it again.";
+  if (result === "no-cookie") {
+    return "The sign-in did not work, because your browser did not keep a cookie. Try it again. If it does not help, permit cookies for this site, or use a different browser.";
+  }
+}
+
 /** The reason if the gateway refused the question, for example because of a limit. */
 export function refusal(error: Error | undefined): string | undefined {
   try {

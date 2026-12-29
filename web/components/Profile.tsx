@@ -37,12 +37,12 @@ function Delete({ name, warning, onDelete }: { name: string; warning: string; on
   );
 }
 
-type Props = { profile: Data; status: Status; failed: boolean };
+type Props = { profile: Data; status: Status; problem?: string };
 
-export function Profile({ profile, status, failed }: Props) {
+export function Profile({ profile, status, problem }: Props) {
   const router = useRouter();
   const result = useRef<HTMLParagraphElement>(null);
-  const [message, setMessage] = useState(failed && !profile.email ? "The sign-in did not work. Try it again." : "");
+  const [message, setMessage] = useState("");
   const { email, questions, limit } = profile;
   const open = status.public;
 
@@ -61,6 +61,11 @@ export function Profile({ profile, status, failed }: Props) {
       <p ref={result} className="note" role="status" tabIndex={-1}>
         {message}
       </p>
+      {problem && !email && !message && (
+        <p className="failure" role="alert">
+          {problem}
+        </p>
+      )}
       {(!open || open.login) && (
         <section>
           <h2>Account</h2>

@@ -17,6 +17,7 @@ import {
   savedPercent,
   seconds,
   shortModel,
+  signInProblem,
   type Status,
   type Target,
   type UsageData,
@@ -354,4 +355,10 @@ test("the style sheet uses only the spaces, borders, and text sizes of the desig
 
 test("a line does not break between a number and its unit", () => {
   assert.equal(seconds(4000), "4.0\u00a0s");
+});
+
+test("a login that failed tells its cause, and never shows text from the address", () => {
+  assert.match(signInProblem("no-cookie")!, /cookie/);
+  assert.match(signInProblem("failed")!, /Try it again/);
+  for (const other of [undefined, "", "Call this number", ["failed", "failed"]]) assert.equal(signInProblem(other), undefined);
 });

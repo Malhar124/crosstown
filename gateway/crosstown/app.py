@@ -673,11 +673,13 @@ def create_app(
             response.delete_cookie(LOGIN_COOKIE, httponly=True, secure=True, samesite="lax")
             if error == "access_denied":  # the person stopped at Google
                 return response
+            cookie = request.cookies.get(LOGIN_COOKIE, "")
             try:
-                person = await login.finish(request.cookies.get(LOGIN_COOKIE, ""), state, code)
+                person = await login.finish(cookie, state, code)
             except LoginError as problem:
                 log.warning("A login failed: %s", problem)
-                response.headers["location"] = f"{origin}/profile?sign-in=failed"
+                why = "failed" if cookie else "no-cookie"  # a new try does not help if cookies are blocked
+                response.headers["location"] = f"{origin}/profile?sign-in={why}"
                 return response
             token = secrets.token_urlsafe(32)
             before = get_token(request)

@@ -230,11 +230,11 @@ def test_a_reply_that_this_browser_did_not_ask_for_is_refused(site, google):
     browser = site()
     ann, attacker = browser(), browser()
     reply = google.allow(start(attacker), "attacker")
-    failed = f"{SITE}/profile?sign-in=failed"
-    assert come_back(ann, reply) == failed  # no login was started here
+    failed, no_cookie = (f"{SITE}/profile?sign-in={why}" for why in ("failed", "no-cookie"))
+    assert come_back(ann, reply) == no_cookie  # no login was started here, or the browser blocks cookies
     mine = google.allow(start(ann), "ann")
     assert come_back(ann, reply) == failed  # this one has the state of a different browser
-    assert come_back(ann, mine) == failed  # a refused reply ends the login
+    assert come_back(ann, mine) == no_cookie  # a refused reply ends the login
     assert come_back(ann, changed(google.allow(start(ann), "ann"), state="")) == failed
     assert (email(ann), google.calls) == (None, 0)
 
@@ -246,7 +246,7 @@ def test_a_reply_works_one_time(site, google):
     cookie = client.cookies["__Host-crosstown-login"]
     assert come_back(client, address) == f"{SITE}/profile"
     assert "__Host-crosstown-login" not in client.cookies
-    assert come_back(client, address) == f"{SITE}/profile?sign-in=failed"
+    assert come_back(client, address) == f"{SITE}/profile?sign-in=no-cookie"
     copy = site()()
     copy.cookies.set("__Host-crosstown-login", cookie)
     assert come_back(copy, address) == f"{SITE}/profile?sign-in=failed"
