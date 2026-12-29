@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { BigNumber } from "@/components/BigNumber";
 import { Header } from "@/components/Header";
-import { type Costs, dollars, LABEL, shortModel } from "@/lib/gateway";
+import { type Costs, dollars, LABEL, savedPercent, shortModel } from "@/lib/gateway";
 import { load } from "@/lib/server";
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -18,23 +18,27 @@ export default async function CostsPage() {
   const { target, model, price, days } = await load<Costs>("/costs");
   const total = days.reduce((sum, d) => sum + d.cost_usd, 0);
   const largest = days.reduce((sum, d) => sum + d.largest_usd, 0);
-  const saving = largest && Math.round((1 - total / largest) * 100);
-  const top = Math.max(...days.map((d) => d.largest_usd), 1e-9);
+  const saved = savedPercent(total, largest);
+  const top = Math.max(...days.flatMap((d) => [d.cost_usd, d.largest_usd]), 1e-9);
   // Widths are a percentage of the chart, so that the text keeps its size on a phone.
-  const step = 100 / Math.max(days.length, 8);
-  const bar = Math.min(3, step * 0.36);
+  const step = 100 / Math.max(days.length, 4);
+  const bar = Math.min(6, step * 0.36);
   return (
     <>
       <Header page="Costs" />
       <main className="page">
         <h1 className="sr">Costs</h1>
-        <BigNumber value={total === 0 ? "$0" : dollars(total)} label="in the last 30 days" />
+        {saved ? (
+          <BigNumber value={`${saved}%`} label="saved in the last 30 days" />
+        ) : (
+          <BigNumber value={total === 0 ? "$0" : dollars(total)} label="in the last 30 days" />
+        )}
         <div className="summary">
-          <p>in the last 30 days, at list price</p>
+          <p>{saved ? "saved in the last 30 days" : "in the last 30 days, at list price"}</p>
           {largest > 0 && (
             <p>
-              {dollars(largest)} if the {target} model answered everything:{" "}
-              {saving < 0 ? `${-saving}% more with the router` : `${saving}% saved`}
+              {saved > 0 && `${dollars(total)} with the router, `}
+              {dollars(largest)} with the {target} model only
             </p>
           )}
         </div>
@@ -66,7 +70,7 @@ export default async function CostsPage() {
                     <rect className="mark" x={`${x + bar + 0.3}%`} y={209 - estimate} width={`${bar}%`} height={estimate} fill="var(--bg)" stroke={`var(--${target})`} strokeWidth="2">
                       <title>{`${d.day}: ${dollars(d.largest_usd)} with the ${target} model only`}</title>
                     </rect>
-                    {i % (days.length <= 10 ? 2 : 5) === 0 && (
+                    {i % (days.length <= 4 ? 1 : days.length <= 10 ? 2 : 5) === 0 && (
                       <text x={`${x}%`} y="236">
                         {day.format(new Date(d.day))}
                       </text>
@@ -74,6 +78,12 @@ export default async function CostsPage() {
                   </g>
                 );
               })}
+              <line x2="100%" y1="29" y2="29" stroke="var(--line)" />
+              {largest > 0 && (
+                <text x="100%" y="22" textAnchor="end">
+                  {dollars(top)}
+                </text>
+              )}
             </svg>
             <h2>Each day</h2>
             <div className="scroll">

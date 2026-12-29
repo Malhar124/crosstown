@@ -12,6 +12,7 @@ import {
   providers,
   refusal,
   type RequestRow,
+  savedPercent,
   shortModel,
   type Status,
   type Target,
@@ -229,8 +230,8 @@ test("an interrupted answer has two sections", () => {
       ["local", "three", undefined],
     ],
   );
-});
   assert.equal(firstModel(result.sections), "medium");
+});
 
 test("a skipped model gives a notice without a route", () => {
   const notice = { target: "medium" as const, kind: "skipped" as const, tokens: 0, text: "pause" };
@@ -276,6 +277,13 @@ test("cost text never shows a real cost as zero", () => {
   assert.equal(dollars(0.00024), "$0.00024");
   assert.equal(dollars(0.000001), "< $0.00001");
   assert.equal(dollars(1.5), "$1.50");
+});
+
+test("the saving is never larger than the real one", () => {
+  assert.equal(savedPercent(0.00706, 0.01291), 45);
+  assert.equal(savedPercent(0.0001, 1), 99); // 100% only if it costs nothing
+  assert.equal(savedPercent(0, 1), 100);
+  for (const [cost, largest] of [[1, 1], [2, 1], [0.999, 1], [0, 0]] as const) assert.equal(savedPercent(cost, largest), 0);
 });
 
 test("the canvas colors are the design tokens", () => {

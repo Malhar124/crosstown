@@ -121,6 +121,10 @@ export function dollars(usd: number): string {
   return `$${usd.toFixed(usd < 0.1 ? 5 : 2)}`;
 }
 
+/** Full percent below the cost with the largest model only. 0 if the router saves nothing. */
+export const savedPercent = (cost: number, largest: number) =>
+  largest > cost ? Math.floor((1 - cost / largest) * 100) : 0;
+
 /** "groq/openai/gpt-oss-120b" is "gpt-oss-120b" in the UI. */
 export const shortModel = (model: string) => model.split("/").at(-1)!.replace(/:free$/, "");
 const PROVIDERS: Record<string, string> = { gemini: "Google", groq: "Groq", openrouter: "OpenRouter" };
