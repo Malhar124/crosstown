@@ -18,6 +18,9 @@ export function sections(parts: ChatMessage["parts"]): { sections: Section[]; us
   return { sections: result, usage };
 }
 
+/** The model that the router selected. A different one can complete the answer. */
+export const firstModel = ([first]: Section[]) => first?.route?.target ?? first?.notice?.target;
+
 // Code first, so that LaTeX in code stays as it is. A code block can be open during a stream.
 const MATH = /```[\s\S]*?(?:```|$(?![\s\S]))|`[^`\n]+`|^([ \t]*)\\\[([\s\S]+?)\\\][ \t]*$|(?<!\\)\\\[([\s\S]+?)\\\]|(?<!\\)\\\(([\s\S]+?)\\\)/gm;
 

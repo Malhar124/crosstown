@@ -60,9 +60,9 @@ is not measured yet. A manual selection always wins. A follow-up such as "make i
 last question, if that model is larger. "Try Medium" below an answer of the small model corrects a wrong selection.
 
 **Chats.** The History page searches, opens, and deletes chats. You can copy an answer or its code, edit your last
-question, and get a new answer. A deleted chat loses all its text, but its time and cost stay in the totals. "Details"
-below an answer shows why the router selected the model, and the time and cost. In a wide window, drag the line between
-the chat and the city to change their widths. The Activity pages have the requests, costs, and tests.
+question, and get a new answer. A deleted chat loses all its text, but its time and cost stay in the totals. The line
+below an answer shows the model, why the router selected it, the time, and the cost. In a wide window, drag the line
+between the chat and the city to change their widths. The Activity pages have the requests, costs, and tests.
 
 **Recovery** (`recovery.py`, `breaker.py`). Each request tries each model one time only, in this order:
 

@@ -10,6 +10,8 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 - Color is never the only sign. Add a line, a fill, or a word.
 - The same control stays in the same place on each page. The logo and "Chat" go to the open chat.
 - Remove words before you add them.
+- The decision of the router is the main idea, so it is below each answer: model, reason, time, and cost. "Details" has
+  only the values that few people need.
 
 **Layout**
 - One left and one right edge for each page (`--edge`), and one in the chat panel (`--inset`). Align text, buttons, and

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { markMath, sections } from "./answer.ts";
+import { firstModel, markMath, sections } from "./answer.ts";
 import { chatPath, keepChat } from "./chat.ts";
 import { COLOR, SHAPE_NAMES } from "./draw.ts";
 import {
@@ -230,10 +230,13 @@ test("an interrupted answer has two sections", () => {
     ],
   );
 });
+  assert.equal(firstModel(result.sections), "medium");
 
 test("a skipped model gives a notice without a route", () => {
   const notice = { target: "medium" as const, kind: "skipped" as const, tokens: 0, text: "pause" };
-  assert.deepEqual(sections([{ type: "data-notice", data: notice }]).sections, [{ text: "", notice }]);
+  const { sections: list } = sections([{ type: "data-notice", data: notice }]);
+  assert.deepEqual(list, [{ text: "", notice }]);
+  assert.equal(firstModel(list), "medium");
 });
 
 test("the model name and its provider are short", () => {

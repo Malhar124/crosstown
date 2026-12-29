@@ -4,7 +4,7 @@ import Markdown, { type Options } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
-import { markMath, sections } from "@/lib/answer";
+import { firstModel, markMath, sections } from "@/lib/answer";
 import { type ChatMessage, dollars, LABEL, provider, seconds, shortModel, traceUrl } from "@/lib/gateway";
 import { DISTRICTS, isDistrict } from "@/lib/skyline";
 import { CopyButton } from "./CopyButton";
@@ -40,6 +40,7 @@ type Props = { message: ChatMessage; busy: boolean; traces: boolean; children?: 
 /** Shows each model call of one answer. A cut answer stays, and the next model starts below it. */
 export function Answer({ message, busy, traces, children }: Props) {
   const { sections: list, usage } = sections(message.parts);
+  const first = firstModel(list);
   return (
     <>
       {list.map(({ route, text, notice }, i) => {
@@ -71,6 +72,17 @@ export function Answer({ message, busy, traces, children }: Props) {
               <>
                 {usage?.cut && <p className="notice">The answer reached its length limit.</p>}
                 {usage?.outcome === "stopped" && <p className="notice">The answer was stopped.</p>}
+                <p className="result">
+                  {first && first !== route.target ? (
+                    <b className="router">
+                      {LABEL[first]}, then {route.target}.
+                    </b>
+                  ) : (
+                    <b className={route.target}>{LABEL[route.target]} model.</b>
+                  )}{" "}
+                  {route.reason.replace(/^You selected the \w+ model\./, "Your selection.")}
+                  {usage && ` ${seconds(usage.totalMs)}, ${dollars(usage.costUsd)}`}
+                </p>
                 {!busy && (
                   <div className="actions">
                     {text && <CopyButton name="the answer" text={() => text} />}
@@ -79,7 +91,6 @@ export function Answer({ message, busy, traces, children }: Props) {
                 )}
                 <details className="details">
                   <summary>Details</summary>
-                  <p>{route.reason}</p>
                   <dl>
                     <dt>Difficulty, from 0 to 1</dt>
                     <dd>{route.score.toFixed(2)}</dd>
@@ -95,10 +106,6 @@ export function Answer({ message, busy, traces, children }: Props) {
                       <>
                         <dt>First word after</dt>
                         <dd>{usage.firstTokenMs === null ? "–" : seconds(usage.firstTokenMs)}</dd>
-                        <dt>Total time</dt>
-                        <dd>{seconds(usage.totalMs)}</dd>
-                        <dt>Cost</dt>
-                        <dd>{dollars(usage.costUsd)}</dd>
                       </>
                     )}
                   </dl>
