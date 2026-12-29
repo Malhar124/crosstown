@@ -24,6 +24,7 @@ export const metadata: Metadata = {
 export default async function RequestsPage() {
   await connection();
   const { month, requests } = await load<{ month: Month; requests: RequestRow[] }>("/requests?limit=50");
+  const longest = Math.max(1, ...requests.map((row) => row.total_ms));
   return (
     <>
       <Header page="Requests" />
@@ -50,9 +51,20 @@ export default async function RequestsPage() {
           </p>
         ) : (
           <>
-            <p className="note">
-              Yellow is the router. A gap is the time before the first token. Blocks are the answer. A checkered end is a
-              stopped or lost answer.
+            <p className="key">
+              <span>
+                <i className="wait" />
+                Wait
+              </span>
+              <span>
+                <i className="full" />
+                Answer
+              </span>
+              <span>
+                <i className="cut" />
+                Stopped or lost
+              </span>
+              <span className="muted">Full width: {seconds(longest)}</span>
             </p>
             <table className="rows requests">
               <caption className="sr">The newest requests</caption>
@@ -67,7 +79,7 @@ export default async function RequestsPage() {
                 </tr>
               </thead>
               <tbody>
-                {requests.map((row, i) => {
+                {requests.map((row) => {
                   const [label, color] = model(row);
                   return (
                     <tr key={row.id}>
@@ -82,9 +94,7 @@ export default async function RequestsPage() {
                         )}
                       </td>
                       <td className="bar">
-                        <div className="wipe" style={{ animationDelay: `${Math.min(i, 12) * 110}ms` }}>
-                          <Timeline attempts={row.attempts} totalMs={row.total_ms} />
-                        </div>
+                        <Timeline attempts={row.attempts} longestMs={longest} />
                       </td>
                       <td className={`model ${color}`}>{label}</td>
                       <td className="num">{seconds(row.total_ms)}</td>

@@ -64,6 +64,7 @@ A test in `lib/lib.test.ts` finds each margin, padding, border, and text size th
 - Code uses `--code` with slashed zeros. Normal text does not.
 - A highlight goes past the text on each side. The text stays on the left edge.
 - An error gives the problem and the action in words.
+- Bars that a person compares have one scale, and the page tells it. A length without a value is not true.
 - Text in a chart keeps its size on a phone. Use percentages for positions, not a `viewBox`.
 
 **Icons**

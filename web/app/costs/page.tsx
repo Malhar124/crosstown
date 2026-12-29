@@ -52,7 +52,7 @@ export default async function CostsPage() {
                 Cost with the router
               </span>
               <span>
-                <i style={{ borderColor: `var(--${target})` }} />
+                <i className="open" style={{ borderColor: `var(--${target})` }} />
                 Estimate with the {target} model only
               </span>
             </p>

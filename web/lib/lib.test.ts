@@ -20,6 +20,7 @@ import {
   signInProblem,
   type Status,
   type Target,
+  timeline,
   type UsageData,
 } from "./gateway.ts";
 import { City, DISTRICTS, liveBuilding, night, toBuilding, towerHeight, towerWidth } from "./skyline.ts";
@@ -361,4 +362,16 @@ test("a login that failed tells its cause, and never shows text from the address
   assert.match(signInProblem("no-cookie")!, /cookie/);
   assert.match(signInProblem("failed")!, /Try it again/);
   for (const other of [undefined, "", "Call this number", ["failed", "failed"]]) assert.equal(signInProblem(other), undefined);
+});
+
+test("all timelines have one scale, and a lost answer is not hidden", () => {
+  const attempt = (target: Target, outcome: Attempt["outcome"], start_ms: number, first_token_ms: number | null, end_ms: number): Attempt =>
+    ({ target, outcome, start_ms, first_token_ms, end_ms, output_tokens: 1 });
+  assert.deepEqual(timeline([attempt("local", "ok", 0, 10_000, 50_000)], 50_000), [{ target: "local", cut: false, wait: 20, answer: 80 }]);
+  // A request of 10 s is five times shorter than one of 50 s.
+  assert.deepEqual(timeline([attempt("small", "ok", 0, 1000, 10_000)], 50_000), [{ target: "small", cut: false, wait: 2, answer: 18 }]);
+  // The time between two models is part of the wait for the second one.
+  const two = timeline([attempt("medium", "failed", 0, null, 1000), attempt("local", "stopped", 1500, 2000, 4000)], 10_000);
+  assert.deepEqual(two, [{ target: "medium", cut: true, wait: 10, answer: 0 }, { target: "local", cut: true, wait: 10, answer: 20 }]);
+  assert.deepEqual(timeline([], 0), []);
 });

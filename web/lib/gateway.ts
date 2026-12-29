@@ -131,6 +131,18 @@ export function modelState(status: Status, failed: Target[] = []) {
   };
 }
 
+/** The wait and the answer of each model, in percent of the longest request. So all rows have one scale. */
+export function timeline(attempts: Attempt[], longestMs: number) {
+  const percent = (ms: number) => (Math.max(0, ms) / longestMs) * 100;
+  let last = 0;
+  return attempts.map(({ target, outcome, first_token_ms, end_ms }) => {
+    const first = first_token_ms ?? end_ms;
+    const part = { target, cut: outcome !== "ok", wait: percent(first - last), answer: percent(end_ms - first) };
+    last = end_ms;
+    return part;
+  });
+}
+
 /** The space before a unit does not break at the end of a line. */
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}\u00a0s`;
 

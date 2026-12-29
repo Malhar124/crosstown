@@ -223,12 +223,16 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
 .rows .name a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: var(--space-3) 0; }
 .rows .model { font-weight: 700; }
 .rows .num { text-align: right; font-variant-numeric: tabular-nums; padding-right: 0; padding-left: var(--space-4); white-space: nowrap; }
-/* The timeline gets smaller before the page gets too wide. */
 .requests :is(.time, .model) { white-space: nowrap; }
 .requests .bar { width: 540px; }
-.requests .bar svg { width: 100%; height: auto; }
-.wipe { contain: inline-size; animation: wipe 1.4s steps(36) both; }
-@keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+.timeline { display: flex; align-items: center; height: var(--space-6); }
+.timeline i { height: 100%; }
+/* A very short answer stays visible. */
+.timeline i:not(.wait) { min-width: var(--space-2); }
+i:is(.wait, .full) { background: currentColor; }
+/* Hard squares, not a color that fades. */
+i.cut { background: repeating-conic-gradient(currentColor 0 25%, transparent 0 50%) 0 0 / var(--space-2) var(--space-2); }
+:is(.timeline, .key) i.wait { height: var(--space-1); }
 .note { margin-top: var(--space-4); color: var(--muted); max-width: 75ch; }
 .note + .rows { margin-top: var(--space-4); }
 .page h1 { font: 400 var(--text-xl)/1.18 var(--display); color: var(--router); }
@@ -243,7 +247,8 @@ code { background: var(--surface); border-radius: var(--radius-s); padding: 0 va
 .chart .mark:hover, .chart .mark:focus-visible { stroke: var(--text); stroke-width: 3; outline: none; }
 .key { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-4); font-weight: 600; }
 .key span { display: flex; align-items: center; gap: var(--space-2); }
-.key i { width: var(--space-4); height: var(--space-4); border: var(--border-frame) solid var(--router); }
+.key i { width: var(--space-4); height: var(--space-4); }
+.key i:is(.solid, .open, .dot) { border: var(--border-frame) solid var(--router); }
 .key i.solid { background: var(--router); }
 .key i.dot { border-radius: 50%; }
 
