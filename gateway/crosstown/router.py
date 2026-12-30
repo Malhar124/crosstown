@@ -19,7 +19,7 @@ REPLACEMENTS: dict[Target, tuple[Target, ...]] = {
 # From `make eval-tune` on the 150 tuning queries. All values from 0.05 to 0.3 give the same result.
 THRESHOLD = 0.25
 # shortcut: not measured. The signs below were selected for the weak local model. A small cloud model is
-# stronger, so one sign alone (0.3) stays with it. Set it from the evaluation when that has the small model.
+# stronger, so one sign alone (0.3) stays with it. Set it when the evaluation has the medium model, Gemini.
 SMALL_THRESHOLD = 0.35
 # shortcut: not measured. Only questions with many difficult parts get the highest score, because the free
 # limit of the large model is small. Set it from the evaluation when there are answers of the large model.

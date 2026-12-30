@@ -432,8 +432,8 @@ def test_models_without_a_key_are_not_used(monkeypatch):
     for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GROQ_API_KEY", "x")
-    assert set(set_up_models(Config())) == {"medium", "local"}
-    assert set(set_up_models(Config(local_model="none"))) == {"medium"}
+    assert set(set_up_models(Config())) == {"small", "local"}
+    assert set(set_up_models(Config(local_model="none"))) == {"small"}
 
 
 def test_old_chats_with_one_cloud_model_stay_readable(make, tmp_path):

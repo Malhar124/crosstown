@@ -15,8 +15,8 @@ class Config:
     db: str = str(ROOT / "crosstown.db")
     # Each size has a different provider, so that one free limit does not stop the others.
     # A model without a key is not used, and "none" removes a model.
-    small_model: str = "gemini/gemini-3.5-flash-lite"
-    medium_model: str = "groq/openai/gpt-oss-120b"
+    small_model: str = "groq/openai/gpt-oss-120b"
+    medium_model: str = "gemini/gemini-3.5-flash-lite"
     large_model: str = "openrouter/z-ai/glm-5.3:free"
     local_model: str = "ollama_chat/llama3.2:3b"
     ollama_url: str = "http://127.0.0.1:11434"

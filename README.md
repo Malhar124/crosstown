@@ -23,8 +23,8 @@ Each key in `.env` adds one model. Without a key, the local model answers everyt
 
 | Size | Model | Free key | Free limit |
 | --- | --- | --- | --- |
-| Small | Gemini 3.5 Flash-Lite | [Google](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | See AI Studio |
-| Medium | gpt-oss-120b | [Groq](https://console.groq.com/keys), `GROQ_API_KEY` | 100 requests a day |
+| Small | gpt-oss-120b | [Groq](https://console.groq.com/keys), `GROQ_API_KEY` | 100 requests a day |
+| Medium | Gemini 3.5 Flash-Lite | [Google](https://aistudio.google.com/apikey), `GEMINI_API_KEY` | See AI Studio |
 | Large | GLM-5.3 | [OpenRouter](https://openrouter.ai/settings/keys), `OPENROUTER_API_KEY` | 50 requests a day |
 | Local | llama3.2:3b in Ollama | None | None |
 
@@ -48,8 +48,8 @@ flowchart TD
   subgraph G[Gateway, FastAPI]
     R[1. Router] --> C[2. Recovery] --> M[3. Model client, LiteLLM] --> L[4. Cost ledger, SQLite]
   end
-  G -->|easy| S[Small model, Google]
-  G -->|hard| A[Medium model, Groq]
+  G -->|easy| S[Small model, Groq]
+  G -->|hard| A[Medium model, Google]
   G -->|many difficult parts| B[Large model, OpenRouter]
   G -->|private, or the others fail| O[Local model, Ollama]
   G -->|traces, metrics| T[Collector, Tempo, Prometheus, Grafana]
@@ -156,7 +156,8 @@ animation never delays an answer. A deleted chat loses its building.
 
 The question: how much cost does the router save, and how much quality does it lose?
 
-The results below are for two models only: the local model and the medium model. The small and the large model are not
+The results below are for two models only: the local model and gpt-oss-120b. In this section, "medium" is gpt-oss-120b.
+It was the medium model until 2026-12-30, and it is the small model now. Gemini 3.5 Flash-Lite and GLM-5.3 are not
 measured yet.
 
 **The router meets the cost target and misses the quality target.** The final test ran one time, on 2026-12-28, with

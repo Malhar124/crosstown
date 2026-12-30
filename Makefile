@@ -53,7 +53,7 @@ eval: eval-collect eval-tune ## Get and rate all answers, then show the threshol
 
 eval-collect:
 	@trap 'kill $$(jobs -p)' EXIT; \
-	  CROSSTOWN_DB=eval.db CROSSTOWN_FALLBACK=false PORT=8001 $(PY) python -m crosstown.app & \
+	  CROSSTOWN_MEDIUM_MODEL=groq/openai/gpt-oss-120b CROSSTOWN_DB=eval.db CROSSTOWN_FALLBACK=false PORT=8001 $(PY) python -m crosstown.app & \
 	  until curl -sf http://127.0.0.1:8001/status > /dev/null; do sleep 1; done; \
 	  $(PY) python evals/run.py collect
 	$(PY) python evals/run.py judge
